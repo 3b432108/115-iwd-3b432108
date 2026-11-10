@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>臺灣城市空氣品質監測 | Taiwan Air Quality Monitor</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          animation: {
+            'spin-fast': 'spin 0.7s linear infinite',
+            'pulse-subtle': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.05);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(156, 163, 175, 0.5);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(107, 114, 128, 0.8);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 font-sans min-h-full flex flex-col transition-colors duration-200">
+
+  <!-- Header Banner -->
+  <header class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 transition-colors">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      
+      <!-- Brand Logo & Title -->
+      <div class="flex items-center space-x-3">
+        <div class="p-2.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-2xl border border-emerald-500/20">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 001.09-9.88 4 4 0 00-4.79-3.97A5 5 0 003 15z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight bg-gradient-to-r from-emerald-600 to-teal-500 dark:from-emerald-400 dark:to-teal-300 bg-clip-text text-transparent">
+            臺灣城市空氣品質監測
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            Open-Meteo 免費實時數據 • 美國 EPA AQI 標準
+          </p>
+        </div>
+      </div>
+
+      <!-- Header Tools (Theme Toggle & Timestamp) -->
+      <div class="flex items-center justify-between md:justify-end gap-3">
+        <!-- Timestamp badge -->
+        <div class="flex items-center text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 px-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-700">
+          <svg class="w-3.5 h-3.5 mr-1.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span id="last-updated-text">載入中...</span>
+        </div>
+
+        <!-- Theme Switcher Button -->
+        <button id="theme-toggle" class="p-2 rounded-full text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500" title="切換深淺模式">
+          <!-- Sun icon -->
+          <svg id="theme-toggle-light-icon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <!-- Moon icon -->
+          <svg id="theme-toggle-dark-icon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- KPI Summary Highlights Bar -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4" id="stats-summary-container">
+      <!-- Skeleton or Stats Card 1 -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">全臺平均 AQI</div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="stat-avg-aqi" class="text-2xl font-bold text-slate-800 dark:text-slate-100">--</span>
+          <span id="stat-avg-level" class="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">--</span>
+        </div>
+      </div>
+      <!-- Stats Card 2 -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">空氣最佳城市</div>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="stat-best-city" class="text-xl font-bold text-emerald-600 dark:text-emerald-400">--</span>
+          <span id="stat-best-aqi" class="text-sm font-semibold text-slate-500 dark:text-slate-400">AQI --</span>
+        </div>
+      </div>
+      <!-- Stats Card 3 -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">空氣最差城市</div>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="stat-worst-city" class="text-xl font-bold text-amber-600 dark:text-amber-400">--</span>
+          <span id="stat-worst-aqi" class="text-sm font-semibold text-slate-500 dark:text-slate-400">AQI --</span>
+        </div>
+      </div>
+      <!-- Stats Card 4 -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">良好等級城市比例</div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="stat-good-count" class="text-2xl font-bold text-slate-800 dark:text-slate-100">--</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400">/ 8 個城市</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Toolbar & Filters -->
+    <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      
+      <!-- Region Filter Tabs -->
+      <div class="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0 scrollbar-none" id="region-filters">
+        <button data-region="all" class="region-btn text-xs font-semibold px-3.5 py-2 rounded-xl bg-emerald-500 text-white shadow-sm transition-all whitespace-nowrap">
+          全臺城市 (8)
+        </button>
+        <button data-region="北部" class="region-btn text-xs font-semibold px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all whitespace-nowrap">
+          北部
+        </button>
+        <button data-region="中部" class="region-btn text-xs font-semibold px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all whitespace-nowrap">
+          中部
+        </button>
+        <button data-region="南部" class="region-btn text-xs font-semibold px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all whitespace-nowrap">
+          南部
+        </button>
+        <button data-region="東部" class="region-btn text-xs font-semibold px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all whitespace-nowrap">
+          東部
+        </button>
+      </div>
+
+      <!-- Controls: Search, Sort & Refresh Button -->
+      <div class="flex flex-wrap items-center gap-3">
+
+        <!-- Search Input -->
+        <div class="relative flex-grow sm:flex-grow-0 sm:w-44">
+          <input type="text" id="search-input" placeholder="搜尋城市..." class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-8 pr-3 py-2 text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all" />
+          <svg class="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </div>
+
+        <!-- Sort Select Menu -->
+        <div class="relative flex-grow sm:flex-grow-0">
+          <select id="sort-select" class="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer transition-all">
+            <option value="default">預設排序 (依區域)</option>
+            <option value="aqi-desc">AQI 由高到低 (品質差到好)</option>
+            <option value="aqi-asc">AQI 由低到高 (品質好到差)</option>
+            <option value="pm25-desc">PM2.5 由高到低</option>
+          </select>
+        </div>
+
+        <!-- Refresh Button -->
+        <button id="refresh-btn" class="flex items-center justify-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition-all active:scale-95 shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <svg id="refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>重新整理</span>
+        </button>
+
+      </div>
+
+    </section>
+
+    <!-- Error Message Container (Hidden by default) -->
+    <div id="error-container" class="hidden bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl p-6 text-center space-y-3">
+      <div class="inline-flex p-3 bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-300 rounded-full">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+      </div>
+      <h3 class="text-base font-bold text-rose-800 dark:text-rose-200">無法載入空氣品質數據</h3>
+      <p id="error-message-text" class="text-xs text-rose-600 dark:text-rose-300 max-w-md mx-auto">
+        請檢查您的網路連線，或稍後再試。
+      </p>
+      <div>
+        <button id="retry-btn" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl transition-all shadow-sm">
+          重試連線
+        </button>
+      </div>
+    </div>
+
+    <!-- Cards Grid Container -->
+    <section id="cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Dynamic City Cards will be inserted here -->
+    </section>
+
+    <!-- EPA AQI Reference Standard Guide Section -->
+    <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+          <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          美國 EPA 空氣品質指數 (AQI) 分級說明
+        </h2>
+        <span class="text-xs text-slate-400">指標單位：US AQI</span>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        <!-- Level 1 -->
+        <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-emerald-700 dark:text-emerald-300">良好</span>
+            <span class="text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400">0 - 50</span>
+          </div>
+          <div class="mt-1 h-1.5 w-full bg-emerald-500 rounded-full"></div>
+          <p class="mt-2 text-[10px] text-emerald-800 dark:text-emerald-200 leading-tight">空氣品質令人滿意，幾乎無污染風險。</p>
+        </div>
+
+        <!-- Level 2 -->
+        <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-700 dark:text-amber-300">普通</span>
+            <span class="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400">51 - 100</span>
+          </div>
+          <div class="mt-1 h-1.5 w-full bg-amber-500 rounded-full"></div>
+          <p class="mt-2 text-[10px] text-amber-800 dark:text-amber-200 leading-tight">品質尚可，極少數極敏感群眾需注意。</p>
+        </div>
+
+        <!-- Level 3 -->
+        <div class="p-3 rounded-xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800/50">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-orange-700 dark:text-orange-300">敏感不健康</span>
+            <span class="text-xs font-mono font-semibold text-orange-600 dark:text-orange-400">101 - 150</span>
+          </div>
+          <div class="mt-1 h-1.5 w-full bg-orange-500 rounded-full"></div>
+          <p class="mt-2 text-[10px] text-orange-800 dark:text-orange-200 leading-tight">敏感族群健康可能受影響，一般大眾無虞。</p>
+        </div>
+
+        <!-- Level 4 -->
+        <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-rose-700 dark:text-rose-300">所有不健康</span>
+            <span class="text-xs font-mono font-semibold text-rose-600 dark:text-rose-400">151 - 200</span>
+          </div>
+          <div class="mt-1 h-1.5 w-full bg-rose-600 rounded-full"></div>
+          <p class="mt-2 text-[10px] text-rose-800 dark:text-rose-200 leading-tight">所有人可能開始感到不適，應減少戶外活動。</p>
+        </div>
+
+        <!-- Level 5 -->
+        <div class="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/50">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-purple-700 dark:text-purple-300">非常不健康</span>
+            <span class="text-xs font-mono font-semibold text-purple-600 dark:text-purple-400">201 - 300</span>
+          </div>
+          <div class="mt-1 h-1.5 w-full bg-purple-600 rounded-full"></div>
+          <p class="mt-2 text-[10px] text-purple-800 dark:text-purple-200 leading-tight">健康警報！所有大眾受到較嚴重健康影響。</p>
+        </div>
+
+        <!-- Level 6 -->
+        <div class="p-3 rounded-xl bg-rose-950/10 dark:bg-rose-950/60 border border-rose-900/30">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-rose-950 dark:text-rose-300">危害</span>
+            <span class="text-xs font-mono font-semibold text-rose-800 dark:text-rose-400">301+</span>
+          </div>
+          <div class="mt-1 h-1.5 w-full bg-rose-950 rounded-full"></div>
+          <p class="mt-2 text-[10px] text-rose-900 dark:text-rose-200 leading-tight">緊急健康警報，所有人應留在室內關閉門窗。</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="mt-auto border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-6 transition-colors">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
+      <div class="flex items-center space-x-2">
+        <span>© 臺灣城市空氣品質監測板</span>
+        <span>•</span>
+        <span>自動時區：Asia/Taipei</span>
+      </div>
+      <div>
+        資料來源：
+        <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener noreferrer" class="underline hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors font-medium">
+          Open-Meteo Air Quality API
+        </a> 
+        <span class="ml-1 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">CC BY 4.0</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- JavaScript Logic -->
+  <script>
+    // ----------------------------------------------------
+    // 1. City & Coordinates Configuration
+    // ----------------------------------------------------
+    const CITIES = [
+      { id: 'taipei', name: '臺北', lat: 25.0330, lng: 121.5654, region: '北部', tag: '首都圈' },
+      { id: 'taoyuan', name: '桃園', lat: 24.9936, lng: 121.3010, region: '北部', tag: '門戶樞紐' },
+      { id: 'hsinchu', name: '新竹', lat: 24.8138, lng: 120.9675, region: '北部', tag: '科技重鎮' },
+      { id: 'taichung', name: '臺中', lat: 24.1477, lng: 120.6736, region: '中部', tag: '山海交會' },
+      { id: 'chiayi', name: '嘉義', lat: 23.4800, lng: 120.4491, region: '南部', tag: '阿里山麓' },
+      { id: 'tainan', name: '臺南', lat: 22.9997, lng: 120.2270, region: '南部', tag: '文化古都' },
+      { id: 'kaohsiung', name: '高雄', lat: 22.6273, lng: 120.3014, region: '南部', tag: '海洋港都' },
+      { id: 'hualien', name: '花蓮', lat: 23.9871, lng: 121.6015, region: '東部', tag: '陽光淨土' }
+    ];
+
+    // Application State
+    let state = {
+      citiesData: [],
+      isLoading: false,
+      error: null,
+      selectedRegion: 'all',
+      searchQuery: '',
+      sortBy: 'default',
+      lastUpdated: null
+    };
+
+    // ----------------------------------------------------
+    // 2. EPA AQI Level Logic & Color Mapping
+    // ----------------------------------------------------
+    function getAQIInfo(aqi) {
+      if (aqi === null || aqi === undefined || isNaN(aqi)) {
+        return {
+          level: '無資料',
+          badgeBg: 'bg-slate-400 text-white',
+          textColor: 'text-slate-500 dark:text-slate-400',
+          borderColor: 'border-slate-300 dark:border-slate-700',
+          adviceBg: 'bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+          barColor: 'bg-slate-300',
+          advice: '目前暫無可用的數據。',
+          progressPct: 0
+        };
+      }
+
+      const numAqi = Math.round(aqi);
+
+      if (numAqi <= 50) {
+        return {
+          level: '良好',
+          badgeBg: 'bg-emerald-500 text-white',
+          textColor: 'text-emerald-600 dark:text-emerald-400',
+          borderColor: 'border-emerald-500',
+          adviceBg: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800/60',
+          barColor: 'bg-emerald-500',
+          advice: '空氣清新，非常適合進行戶外活動與運動。',
+          progressPct: Math.min((numAqi / 50) * 16.6, 16.6)
+        };
+      } else if (numAqi <= 100) {
+        return {
+          level: '普通',
+          badgeBg: 'bg-amber-500 text-slate-950 font-bold',
+          textColor: 'text-amber-600 dark:text-amber-400',
+          borderColor: 'border-amber-500',
+          adviceBg: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800/60',
+          barColor: 'bg-amber-500',
+          advice: '空氣品質尚可，極敏感族群請留意身體狀況。',
+          progressPct: 16.6 + Math.min(((numAqi - 50) / 50) * 16.6, 16.6)
+        };
+      } else if (numAqi <= 150) {
+        return {
+          level: '對敏感族群不健康',
+          badgeBg: 'bg-orange-500 text-white',
+          textColor: 'text-orange-600 dark:text-orange-400',
+          borderColor: 'border-orange-500',
+          adviceBg: 'bg-orange-50 dark:bg-orange-950/40 text-orange-800 dark:text-orange-200 border-orange-200 dark:border-orange-800/60',
+          barColor: 'bg-orange-500',
+          advice: '敏感族群應減少戶外劇烈運動與長時間停留。',
+          progressPct: 33.3 + Math.min(((numAqi - 100) / 50) * 16.6, 16.6)
+        };
+      } else if (numAqi <= 200) {
+        return {
+          level: '對所有族群不健康',
+          badgeBg: 'bg-rose-600 text-white',
+          textColor: 'text-rose-600 dark:text-rose-400',
+          borderColor: 'border-rose-600',
+          adviceBg: 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800/60',
+          barColor: 'bg-rose-600',
+          advice: '所有民眾建議減少戶外活動，外出請佩戴口罩。',
+          progressPct: 50 + Math.min(((numAqi - 150) / 50) * 16.6, 16.6)
+        };
+      } else if (numAqi <= 300) {
+        return {
+          level: '非常不健康',
+          badgeBg: 'bg-purple-600 text-white',
+          textColor: 'text-purple-600 dark:text-purple-400',
+          borderColor: 'border-purple-600',
+          adviceBg: 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-200 border-purple-200 dark:border-purple-800/60',
+          barColor: 'bg-purple-600',
+          advice: '健康警報！儘量留在室內，避免戶外體力消耗。',
+          progressPct: 66.6 + Math.min(((numAqi - 200) / 100) * 16.6, 16.6)
+        };
+      } else {
+        return {
+          level: '危害',
+          badgeBg: 'bg-rose-950 text-rose-100 border border-rose-700',
+          textColor: 'text-rose-900 dark:text-rose-400',
+          borderColor: 'border-rose-950',
+          adviceBg: 'bg-rose-950/30 text-rose-200 border-rose-900',
+          barColor: 'bg-rose-950',
+          advice: '緊急狀況！所有人群應關閉門窗並停留在室內。',
+          progressPct: 83.3 + Math.min(((numAqi - 300) / 200) * 16.7, 16.7)
+        };
+      }
+    }
+
+    // Format Number Helper
+    function formatVal(val) {
+      if (val === null || val === undefined || isNaN(val)) return '--';
+      return Math.round(val * 10) / 10;
+    }
+
+    // Format Datetime
+    function getFormattedTimestamp() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd} ${hh}:${min}:${ss}`;
+    }
+
+    // ----------------------------------------------------
+    // 3. API Fetching Logic (Open-Meteo Air Quality)
+    // ----------------------------------------------------
+    async function fetchCityData(city) {
+      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${city.lat}&longitude=${city.lng}&current=us_aqi,pm2_5,pm10&timezone=Asia%2FTaipei`;
+      
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`無法連線至 ${city.name} 資料伺服器 (${response.status})`);
+      }
+      
+      const json = await response.json();
+      const current = json.current || {};
+      
+      return {
+        ...city,
+        us_aqi: current.us_aqi !== undefined ? current.us_aqi : null,
+        pm2_5: current.pm2_5 !== undefined ? current.pm2_5 : null,
+        pm10: current.pm10 !== undefined ? current.pm10 : null,
+        time: current.time || null
+      };
+    }
+
+    async function loadAllAirQualityData() {
+      state.isLoading = true;
+      state.error = null;
+      renderUI();
+
+      try {
+        // Parallel requests using Promise.all
+        const results = await Promise.all(CITIES.map(city => fetchCityData(city)));
+        state.citiesData = results;
+        state.lastUpdated = getFormattedTimestamp();
+      } catch (err) {
+        console.error("API Fetch Error:", err);
+        state.error = err.message || "網路連線發生異常，無法取得最新空氣品質資料。";
+      } finally {
+        state.isLoading = false;
+        renderUI();
+      }
+    }
+
+    // ----------------------------------------------------
+    // 4. UI Rendering Functions
+    // ----------------------------------------------------
+
+    // Render Skeletons during loading state
+    function renderSkeletons() {
+      const grid = document.getElementById('cards-grid');
+      grid.innerHTML = '';
+
+      for (let i = 0; i < 8; i++) {
+        grid.innerHTML += `
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm animate-pulse space-y-4">
+            <div class="flex items-center justify-between">
+              <div class="h-6 bg-slate-200 dark:bg-slate-800 rounded w-20"></div>
+              <div class="h-5 bg-slate-200 dark:bg-slate-800 rounded-full w-14"></div>
+            </div>
+            <div class="flex items-center justify-between my-2">
+              <div class="h-12 bg-slate-200 dark:bg-slate-800 rounded-xl w-24"></div>
+              <div class="h-8 bg-slate-200 dark:bg-slate-800 rounded-full w-20"></div>
+            </div>
+            <div class="h-2 bg-slate-200 dark:bg-slate-800 rounded-full w-full"></div>
+            <div class="grid grid-cols-2 gap-2 pt-2">
+              <div class="h-12 bg-slate-200 dark:bg-slate-800 rounded-xl"></div>
+              <div class="h-12 bg-slate-200 dark:bg-slate-800 rounded-xl"></div>
+            </div>
+            <div class="h-14 bg-slate-200 dark:bg-slate-800 rounded-xl"></div>
+          </div>
+        `;
+      }
+    }
+
+    // Update Top Summary KPI Cards
+    function updateSummaryStats(cities) {
+      const validCities = cities.filter(c => c.us_aqi !== null);
+      
+      if (validCities.length === 0) {
+        document.getElementById('stat-avg-aqi').innerText = '--';
+        document.getElementById('stat-avg-level').innerText = '--';
+        document.getElementById('stat-best-city').innerText = '--';
+        document.getElementById('stat-best-aqi').innerText = 'AQI --';
+        document.getElementById('stat-worst-city').innerText = '--';
+        document.getElementById('stat-worst-aqi').innerText = 'AQI --';
+        document.getElementById('stat-good-count').innerText = '--';
+        return;
+      }
+
+      // 1. Average AQI
+      const sumAqi = validCities.reduce((acc, c) => acc + c.us_aqi, 0);
+      const avgAqi = Math.round(sumAqi / validCities.length);
+      const avgInfo = getAQIInfo(avgAqi);
+      
+      document.getElementById('stat-avg-aqi').innerText = avgAqi;
+      const avgBadge = document.getElementById('stat-avg-level');
+      avgBadge.innerText = avgInfo.level;
+      avgBadge.className = `text-xs px-2.5 py-0.5 rounded-full font-medium ${avgInfo.badgeBg}`;
+
+      // 2. Best AQI City
+      const sortedByAqi = [...validCities].sort((a, b) => a.us_aqi - b.us_aqi);
+      const best = sortedByAqi[0];
+      document.getElementById('stat-best-city').innerText = best.name;
+      document.getElementById('stat-best-aqi').innerText = `AQI ${best.us_aqi}`;
+
+      // 3. Worst AQI City
+      const worst = sortedByAqi[sortedByAqi.length - 1];
+      document.getElementById('stat-worst-city').innerText = worst.name;
+      document.getElementById('stat-worst-aqi').innerText = `AQI ${worst.us_aqi}`;
+
+      // 4. Good AQI Cities Count (AQI <= 50)
+      const goodCount = validCities.filter(c => c.us_aqi <= 50).length;
+      document.getElementById('stat-good-count').innerText = goodCount;
+    }
+
+    // Render Filtered & Sorted City Cards
+    function renderCards() {
+      const grid = document.getElementById('cards-grid');
+      grid.innerHTML = '';
+
+      // Filter by Region
+      let filtered = state.citiesData.filter(city => {
+        if (state.selectedRegion !== 'all' && city.region !== state.selectedRegion) {
+          return false;
+        }
+        if (state.searchQuery.trim() !== '') {
+          const q = state.searchQuery.trim().toLowerCase();
+          return city.name.includes(q) || city.region.includes(q);
+        }
+        return true;
+      });
+
+      // Sort logic
+      if (state.sortBy === 'aqi-desc') {
+        filtered.sort((a, b) => (b.us_aqi ?? -1) - (a.us_aqi ?? -1));
+      } else if (state.sortBy === 'aqi-asc') {
+        filtered.sort((a, b) => (a.us_aqi ?? 999) - (b.us_aqi ?? 999));
+      } else if (state.sortBy === 'pm25-desc') {
+        filtered.sort((a, b) => (b.pm2_5 ?? -1) - (a.pm2_5 ?? -1));
+      }
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full py-12 text-center text-slate-400">
+            <svg class="w-12 h-12 mx-auto mb-3 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <p class="text-sm font-medium">沒有符合條件的城市數據</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Generate HTML for each city card
+      filtered.forEach(city => {
+        const info = getAQIInfo(city.us_aqi);
+        const aqiDisplay = city.us_aqi !== null ? Math.round(city.us_aqi) : '--';
+        const pm25Display = formatVal(city.pm2_5);
+        const pm10Display = formatVal(city.pm10);
+
+        const card = document.createElement('div');
+        card.className = `group bg-white dark:bg-slate-900 border ${info.borderColor} rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between relative overflow-hidden`;
+
+        card.innerHTML = `
+          <!-- Top Accent Border Indicator -->
+          <div class="absolute top-0 left-0 right-0 h-1.5 ${info.barColor}"></div>
+
+          <div>
+            <!-- Header: City & Region Tag -->
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center space-x-2">
+                <span class="text-xs font-semibold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                  ${city.region}
+                </span>
+                <span class="text-xs text-slate-400">${city.tag}</span>
+              </div>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full ${info.badgeBg} shadow-xs">
+                ${info.level}
+              </span>
+            </div>
+
+            <!-- City Title & Big AQI Display -->
+            <div class="flex items-baseline justify-between mb-2">
+              <h3 class="text-2xl font-bold text-slate-800 dark:text-slate-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                ${city.name}
+              </h3>
+              <div class="text-right">
+                <div class="text-3xl font-extrabold tracking-tight ${info.textColor}">
+                  ${aqiDisplay}
+                </div>
+                <div class="text-[10px] font-semibold text-slate-400 tracking-wider">US AQI</div>
+              </div>
+            </div>
+
+            <!-- AQI Meter Progress Bar -->
+            <div class="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden my-3">
+              <div class="${info.barColor} h-full rounded-full transition-all duration-500" style="width: ${info.progressPct}%"></div>
+            </div>
+
+            <!-- PM Metric Badges Grid -->
+            <div class="grid grid-cols-2 gap-2 my-3">
+              <div class="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
+                <div class="text-[11px] text-slate-400 font-medium">PM2.5 細懸浮微粒</div>
+                <div class="text-sm font-bold text-slate-700 dark:text-slate-200 mt-0.5">
+                  ${pm25Display} <span class="text-[10px] font-normal text-slate-400">μg/m³</span>
+                </div>
+              </div>
+
+              <div class="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
+                <div class="text-[11px] text-slate-400 font-medium">PM10 懸浮微粒</div>
+                <div class="text-sm font-bold text-slate-700 dark:text-slate-200 mt-0.5">
+                  ${pm10Display} <span class="text-[10px] font-normal text-slate-400">μg/m³</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Health Advice Box -->
+          <div class="mt-2 p-3 rounded-xl border text-xs leading-relaxed ${info.adviceBg} flex items-start space-x-2">
+            <svg class="w-4 h-4 flex-shrink-0 mt-0.5 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>${info.advice}</span>
+          </div>
+        `;
+
+        grid.appendChild(card);
+      });
+    }
+
+    // Main Master Render Coordinator
+    function renderUI() {
+      const refreshBtn = document.getElementById('refresh-btn');
+      const refreshIcon = document.getElementById('refresh-icon');
+      const lastUpdatedText = document.getElementById('last-updated-text');
+      const errorContainer = document.getElementById('error-container');
+      const cardsGrid = document.getElementById('cards-grid');
+      const statsSummary = document.getElementById('stats-summary-container');
+
+      // 1. Handling Loading State
+      if (state.isLoading) {
+        refreshBtn.disabled = true;
+        refreshIcon.classList.add('animate-spin');
+        lastUpdatedText.innerText = '更新中...';
+        errorContainer.classList.add('hidden');
+        renderSkeletons();
+        return;
+      }
+
+      refreshBtn.disabled = false;
+      refreshIcon.classList.remove('animate-spin');
+
+      // 2. Handling Error State
+      if (state.error) {
+        errorContainer.classList.remove('hidden');
+        document.getElementById('error-message-text').innerText = state.error;
+        cardsGrid.innerHTML = '';
+        lastUpdatedText.innerText = '讀取失敗';
+        updateSummaryStats([]);
+        return;
+      }
+
+      // 3. Normal State
+      errorContainer.classList.add('hidden');
+      lastUpdatedText.innerText = state.lastUpdated ? `最後更新：${state.lastUpdated}` : '已是最新';
+      
+      updateSummaryStats(state.citiesData);
+      renderCards();
+    }
+
+    // ----------------------------------------------------
+    // 5. Event Listeners & Theme Management
+    // ----------------------------------------------------
+    function setupEventListeners() {
+      // Refresh Button
+      document.getElementById('refresh-btn').addEventListener('click', () => {
+        loadAllAirQualityData();
+      });
+
+      // Retry Button inside error block
+      document.getElementById('retry-btn').addEventListener('click', () => {
+        loadAllAirQualityData();
+      });
+
+      // Region Filter Buttons
+      const regionBtns = document.querySelectorAll('.region-btn');
+      regionBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          regionBtns.forEach(b => {
+            b.classList.remove('bg-emerald-500', 'text-white', 'shadow-sm');
+            b.classList.add('bg-slate-100', 'dark:bg-slate-800', 'text-slate-600', 'dark:text-slate-300');
+          });
+
+          const target = e.currentTarget;
+          target.classList.remove('bg-slate-100', 'dark:bg-slate-800', 'text-slate-600', 'dark:text-slate-300');
+          target.classList.add('bg-emerald-500', 'text-white', 'shadow-sm');
+
+          state.selectedRegion = target.getAttribute('data-region');
+          renderCards();
+        });
+      });
+
+      // Search Input
+      document.getElementById('search-input').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderCards();
+      });
+
+      // Sort Selector
+      document.getElementById('sort-select').addEventListener('change', (e) => {
+        state.sortBy = e.target.value;
+        renderCards();
+      });
+
+      // Dark Mode Theme Toggle
+      const themeToggleBtn = document.getElementById('theme-toggle');
+      const lightIcon = document.getElementById('theme-toggle-light-icon');
+      const darkIcon = document.getElementById('theme-toggle-dark-icon');
+
+      function updateThemeIcons(isDark) {
+        if (isDark) {
+          lightIcon.classList.remove('hidden');
+          darkIcon.classList.add('hidden');
+        } else {
+          lightIcon.classList.add('hidden');
+          darkIcon.classList.remove('hidden');
+        }
+      }
+
+      // Check initial system or saved theme preference
+      if (localStorage.getItem('color-theme') === 'dark' || (!('color-theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+        updateThemeIcons(true);
+      } else {
+        document.documentElement.classList.remove('dark');
+        updateThemeIcons(false);
+      }
+
+      themeToggleBtn.addEventListener('click', () => {
+        if (document.documentElement.classList.contains('dark')) {
+          document.documentElement.classList.remove('dark');
+          localStorage.setItem('color-theme', 'light');
+          updateThemeIcons(false);
+        } else {
+          document.documentElement.classList.add('dark');
+          localStorage.setItem('color-theme', 'dark');
+          updateThemeIcons(true);
+        }
+      });
+    }
+
+    // Initialize application on window load
+    window.onload = function() {
+      setupEventListeners();
+      loadAllAirQualityData();
+    };
+  </script>
+</body>
+</html>
