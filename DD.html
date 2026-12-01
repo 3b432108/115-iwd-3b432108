@@ -1,0 +1,2345 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sleep Café | 濱海綠意群島 3D 生活地圖</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        cream: { 50: '#FDFBF7', 100: '#F7F3E9', 200: '#EFE7D5', 300: '#E0D2B4' },
+                        espresso: { 400: '#8C6D58', 600: '#5C4033', 800: '#3D2B1F', 900: '#2A1C13' },
+                        terracotta: '#C86D51',
+                        forest: { 600: '#3B6E52', 700: '#2D5A42' },
+                        ocean: { 500: '#2B8CBE', 700: '#1A5E82' }
+                    },
+                    fontFamily: {
+                        serif: ['"Noto Serif TC"', 'serif'],
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: 'Plus Jakarta Sans', sans-serif; background: #B8D4CE; user-select: none; }
+        #canvas-container { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+        .pin-layer { position: fixed; inset: 0; pointer-events: none; z-index: 10; overflow: hidden; }
+        .pin-card { position: absolute; transform: translate(-50%, -100%); pointer-events: auto; transition: opacity 0.2s; }
+        .glass-hud { background: rgba(247, 241, 229, 0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(224, 210, 180, 0.85); }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        [x-cloak] { display: none !important; }
+    </style>
+</head>
+<body x-data="sleepCafe3DApp()" x-init="initApp()">
+
+    <!-- 3D 畫布 -->
+    <div id="canvas-container"></div>
+
+    <!-- 3D 空間懸浮名牌層 -->
+    <div class="pin-layer">
+        <!-- 登島接駁木船名牌 -->
+        <button x-show="ferryPin.visible && layers.labels" x-cloak
+                @click="openCharacterCreator()"
+                :style="`left: ${ferryPin.x}px; top: ${ferryPin.y}px;`"
+                class="pin-card group flex flex-col items-center">
+            <div class="px-3 py-1.5 rounded-2xl bg-ocean-700 text-white shadow-xl border-2 border-white flex items-center gap-1.5 animate-bounce hover:scale-105 transition">
+                <i data-lucide="ship" class="w-3.5 h-3.5 text-amber-300"></i>
+                <div class="text-left leading-tight">
+                    <div class="text-[11px] font-extrabold whitespace-nowrap">🚢 搭船登島・創建晴天娃娃</div>
+                    <div class="text-[9px] text-sky-100 whitespace-nowrap" x-text="'空桌剩餘 ' + emptyTableCount + ' 桌'"></div>
+                </div>
+            </div>
+            <div class="w-0.5 h-3 bg-ocean-700"></div>
+        </button>
+
+        <!-- 9 座濱海綠意島嶼名牌 -->
+        <template x-for="pin in landmarkPins" :key="pin.id">
+            <button x-show="layers.labels && pin.visible" x-cloak
+                    @click="handleLandmarkClick(pin.id)"
+                    :style="`left: ${pin.x}px; top: ${pin.y}px;`"
+                    class="pin-card group flex flex-col items-center">
+                <div class="px-2.5 py-1.5 rounded-xl glass-hud shadow-md group-hover:scale-105 group-hover:bg-espresso-900 group-hover:text-cream-50 transition flex items-center gap-1.5">
+                    <span class="w-5 h-5 rounded-lg bg-forest-700 text-white flex items-center justify-center">
+                        <i :data-lucide="pin.icon" class="w-3 h-3"></i>
+                    </span>
+                    <div class="text-left leading-tight">
+                        <div class="text-[11px] font-extrabold whitespace-nowrap" x-text="pin.label"></div>
+                        <div class="text-[9px] opacity-75 whitespace-nowrap" x-text="pin.sub"></div>
+                    </div>
+                </div>
+                <div class="w-0.5 h-2.5 bg-espresso-800/70"></div>
+            </button>
+        </template>
+
+        <!-- 10 組分區桌位名牌（吧檯1人 / 甜蜜雙排2人 / 沙發走道4人與6人） -->
+        <template x-for="tbl in tablePins" :key="tbl.id">
+            <button x-show="layers.labels && tbl.visible" x-cloak
+                    @click="handleTablePinClick(tbl.id)"
+                    :style="`left: ${tbl.x}px; top: ${tbl.y}px;`"
+                    :class="tbl.hasAwaitingConfirm ? 'bg-emerald-600 text-white ring-4 ring-emerald-300 animate-pulse' : (tbl.occupiedBy ? (activeGuestId === tbl.occupiedBy.id ? 'bg-terracotta text-white ring-2 ring-amber-300' : 'bg-espresso-800 text-cream-50') : 'bg-cream-50/95 text-espresso-900 border border-cream-300 hover:bg-cream-100')"
+                    class="pin-card px-2 py-0.5 rounded-full shadow-md text-[10px] font-bold flex items-center gap-1 whitespace-nowrap transition">
+                <span class="w-1.5 h-1.5 rounded-full" :class="tbl.occupiedBy ? 'bg-amber-300' : 'bg-emerald-500'"></span>
+                <span x-text="tbl.label"></span>
+                <span class="text-[8px] opacity-80" x-text="'(' + tbl.capacity + '人)'"></span>
+                <template x-if="tbl.occupiedBy">
+                    <span class="bg-black/25 px-1.5 rounded-full text-[9px]" x-text="tbl.occupiedBy.name + ' (' + tbl.occupiedBy.partySize + '人)'"></span>
+                </template>
+                <template x-if="tbl.hasAwaitingConfirm">
+                    <span class="bg-white text-emerald-800 px-1.5 rounded-full text-[9px] font-extrabold">待確認送達!</span>
+                </template>
+            </button>
+        </template>
+
+        <!-- 店員即時訂單狀態氣泡 -->
+        <template x-for="st in staffStatusPins" :key="st.orderNum">
+            <button x-show="layers.liveOps && st.visible" x-cloak
+                    @click="openStaffOrderQuickView(st.orderNum)"
+                    :style="`left: ${st.x}px; top: ${st.y}px;`"
+                    :class="st.status === 'awaiting_confirm' ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'"
+                    class="pin-card px-2.5 py-1 rounded-xl shadow-lg text-[10px] font-bold flex items-center gap-1 whitespace-nowrap">
+                <span x-text="st.orderNum"></span>
+                <span x-text="st.status === 'awaiting_confirm' ? '待客人確認' : '製作中'"></span>
+                <span class="opacity-85" x-text="'(' + st.targetLabel + ')'"></span>
+            </button>
+        </template>
+    </div>
+
+    <!-- ==================== 頂部懸浮導覽列（自動避開右側固定菜單抽屜） ==================== -->
+    <header class="fixed top-3 left-3 z-20 transition-all duration-300 pointer-events-none"
+            :class="rightMenuOpen ? 'right-3 lg:right-[436px]' : 'right-3 lg:right-14'">
+        <div class="glass-hud rounded-2xl px-3.5 py-2 shadow-xl flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
+            <!-- 品牌與真實登島客人人數 -->
+            <div class="flex items-center gap-2.5 cursor-pointer" @click="focusIsland('seating')">
+                <div class="w-9 h-9 rounded-xl bg-espresso-900 text-cream-50 flex items-center justify-center shadow">
+                    <i data-lucide="coffee" class="w-4 h-4 text-amber-400"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <h1 class="font-serif font-bold text-sm text-espresso-900">Sleep Café</h1>
+                        <span class="text-[10px] bg-ocean-700 text-white px-2 py-0.5 rounded-full font-bold">濱海群島 3D</span>
+                    </div>
+                    <p class="text-[10px] text-espresso-600 flex items-center gap-2">
+                        <span>臺中市坪林店</span>
+                        <span class="text-forest-700 font-bold" x-text="'• 真實登島 ' + totalSeatedHeadcount + ' 人 (' + seatedGuests.length + ' 組)'"></span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- 內用 / 外帶雙模式切換 + 登島建角 + 店員後台 + 許願樹 -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+                <button @click="toggleOrderMode()"
+                        :class="[orderMode === 'dine-in' ? 'bg-terracotta text-white' : 'bg-espresso-800 text-cream-50', isModeLocked ? 'opacity-90 cursor-not-allowed' : '']"
+                        class="px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm transition">
+                    <i :data-lucide="orderMode === 'dine-in' ? 'utensils' : 'shopping-bag'" class="w-3.5 h-3.5"></i>
+                    <span x-text="orderMode === 'dine-in' ? '內用點餐' : '外帶自取'"></span>
+                    <i x-show="isModeLocked" data-lucide="lock" class="w-3 h-3 text-amber-300"></i>
+                </button>
+
+                <button @click="openCharacterCreator()"
+                        class="px-2.5 py-1.5 rounded-xl bg-ocean-700 hover:bg-ocean-500 text-white text-xs font-bold flex items-center gap-1 shadow-sm transition">
+                    <i data-lucide="ship" class="w-3.5 h-3.5"></i>
+                    <span>搭船登島</span>
+                </button>
+
+                <button @click="rightMenuOpen = !rightMenuOpen; $nextTick(() => lucide.createIcons())"
+                        class="px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm transition">
+                    <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+                    <span x-text="rightMenuOpen ? '收合右側菜單' : '開啟右側菜單'"></span>
+                    <span x-show="currentActiveCart.length > 0" class="bg-white text-espresso-900 px-1.5 rounded-full text-[10px]" x-text="currentCartTotalQty"></span>
+                </button>
+
+                <button @click="openReviewsModal()"
+                        class="px-2.5 py-1.5 rounded-xl bg-cream-200 hover:bg-cream-300 text-espresso-800 text-xs font-bold flex items-center gap-1">
+                    <i data-lucide="star" class="w-3.5 h-3.5 text-amber-500"></i>
+                    <span x-text="'許願星 (' + reviews.length + ')'"></span>
+                </button>
+
+                <button @click="staffLoggedIn ? (activeModal = 'admin') : (activeModal = 'adminLogin'); $nextTick(() => lucide.createIcons())"
+                        :class="staffLoggedIn ? 'bg-amber-600 text-white' : 'bg-cream-200 text-espresso-800 hover:bg-cream-300'"
+                        class="px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1">
+                    <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                    <span x-text="staffLoggedIn ? '店員後台' : '店員登入'"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 已登島客人身份列與送達確認提示 -->
+        <div x-show="seatedGuests.length > 0" x-cloak class="mt-2 flex flex-wrap items-center gap-1.5 pointer-events-auto">
+            <div class="glass-hud rounded-xl px-2.5 py-1 flex items-center gap-1.5 shadow-md flex-wrap">
+                <span class="text-[10px] font-bold text-espresso-600">已登島客人：</span>
+                <template x-for="g in seatedGuests" :key="g.id">
+                    <button @click="selectGuestAndOpenMenu(g.id)"
+                            :class="activeGuestId === g.id ? 'bg-espresso-900 text-cream-50' : 'bg-cream-200 text-espresso-800 hover:bg-cream-300'"
+                            class="px-2 py-0.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition">
+                        <span class="w-2 h-2 rounded-full" :style="`background:${g.outfitColor}`"></span>
+                        <span x-text="g.name + ' (' + g.tableLabel + ')'"></span>
+                    </button>
+                </template>
+            </div>
+
+            <!-- 餐點送達確認提醒 -->
+            <template x-for="ord in awaitingConfirmOrders" :key="ord.orderNum">
+                <div class="bg-emerald-600 text-white px-3 py-1 rounded-xl shadow-lg flex items-center gap-2 text-xs font-bold">
+                    <span x-text="'🛎️ ' + ord.targetLabel + ' 餐點已送達！'"></span>
+                    <button @click="confirmOrderDelivered(ord.orderNum)"
+                            class="bg-white text-emerald-800 px-2 py-0.5 rounded-lg text-[11px] font-extrabold hover:bg-emerald-50">
+                        ✅ 確認已送達
+                    </button>
+                </div>
+            </template>
+        </div>
+    </header>
+
+    <!-- ==================== 左下角：天氣與日照光影控制 ==================== -->
+    <div class="fixed bottom-3 left-3 z-20 glass-hud rounded-2xl p-3 shadow-xl w-64 space-y-2">
+        <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold text-espresso-900 flex items-center gap-1">
+                <i data-lucide="sun-medium" class="w-3.5 h-3.5 text-amber-500"></i>
+                <span x-text="'光影 ' + formattedTime"></span>
+            </span>
+            <div class="flex gap-1">
+                <button @click="setWeather('sunny')" :class="weather === 'sunny' ? 'bg-amber-500 text-white' : 'bg-cream-200 text-espresso-700'" class="px-1.5 py-0.5 rounded text-[10px] font-bold">晴天</button>
+                <button @click="setWeather('sunset')" :class="weather === 'sunset' ? 'bg-terracotta text-white' : 'bg-cream-200 text-espresso-700'" class="px-1.5 py-0.5 rounded text-[10px] font-bold">夕照</button>
+                <button @click="setWeather('rain')" :class="weather === 'rain' ? 'bg-ocean-700 text-white' : 'bg-cream-200 text-espresso-700'" class="px-1.5 py-0.5 rounded text-[10px] font-bold">細雨</button>
+            </div>
+        </div>
+        <input type="range" min="11" max="20" step="0.25" x-model.number="timeOfDay" @input="updateLighting()" class="w-full accent-espresso-800 cursor-pointer h-1.5 bg-cream-300 rounded-lg">
+        <div class="flex justify-between text-[9px] text-espresso-600 font-semibold">
+            <span>11:00 晨光</span><span>15:30 午後</span><span>20:00 星夜</span>
+        </div>
+        <div class="text-[9px] text-espresso-600 pt-1 border-t border-cream-200">
+            操作：左鍵旋轉 • 右鍵平移 • 滾輪縮放
+        </div>
+    </div>
+
+    <!-- ==================== 底部中央圖層切換列 ==================== -->
+    <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 hidden md:flex glass-hud rounded-2xl p-1.5 shadow-xl items-center gap-1">
+        <button @click="resetCameraOverview()" class="px-2.5 py-1.5 rounded-xl bg-espresso-900 text-cream-50 text-[11px] font-bold flex items-center gap-1">
+            <i data-lucide="compass" class="w-3.5 h-3.5 text-amber-400"></i><span>全景</span>
+        </button>
+        <button @click="layers.labels = !layers.labels" :class="layers.labels ? 'bg-espresso-800 text-white' : 'text-espresso-700'" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold">名牌</button>
+        <button @click="togglePairingsLayer()" :class="layers.pairings ? 'bg-amber-600 text-white' : 'text-espresso-700'" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold">推薦連線</button>
+        <button @click="layers.liveOps = !layers.liveOps" :class="layers.liveOps ? 'bg-terracotta text-white' : 'text-espresso-700'" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold">即時訂單</button>
+        <button @click="toggleOrReplay3DRoute()" :class="layers.routeVisible ? 'bg-forest-700 text-white' : 'text-espresso-700'" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold">3D路徑</button>
+    </div>
+
+    <!-- ==================== 右側固定顧客點餐菜單抽屜（套用 CC.html 完整菜單與防呆） ==================== -->
+    <aside x-show="rightMenuOpen" x-cloak
+           class="fixed top-0 right-0 bottom-0 w-full sm:w-[420px] z-30 bg-cream-100/98 backdrop-blur-md border-l border-cream-300 shadow-2xl flex flex-col">
+        <!-- 抽屜頂部 -->
+        <div class="bg-espresso-900 text-cream-50 px-4 py-3 flex items-center justify-between flex-shrink-0">
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="font-serif font-bold text-sm">Sleep Café 點餐菜單</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full font-bold"
+                          :class="orderMode === 'dine-in' ? 'bg-terracotta text-white' : 'bg-amber-600 text-white'"
+                          x-text="orderMode === 'dine-in' ? '內用點餐' : '外帶自取'"></span>
+                </div>
+                <p class="text-[11px] text-cream-300 mt-0.5"
+                   x-text="orderMode === 'dine-in' ? (activeGuest ? '目前桌位：' + activeGuest.tableLabel + '（' + activeGuest.name + '）' : '尚未登島入座，點下方按鈕先搭船選桌') : '整塊蛋糕需提前 3 天預訂'"></p>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button @click="toggleOrderMode()"
+                        :class="isModeLocked ? 'opacity-60 cursor-not-allowed' : 'hover:bg-espresso-700'"
+                        class="px-2 py-1 rounded-lg bg-espresso-800 text-cream-100 text-[11px] font-bold flex items-center gap-1 border border-cream-200/20">
+                    <i :data-lucide="isModeLocked ? 'lock' : 'repeat'" class="w-3 h-3"></i>
+                    <span x-text="orderMode === 'dine-in' ? '切外帶' : '切內用'"></span>
+                </button>
+                <button @click="rightMenuOpen = false" class="p-1.5 rounded-lg bg-espresso-800 hover:bg-espresso-700 text-cream-200" title="收合菜單">
+                    <i data-lucide="panel-right-close" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- 抽屜分頁籤：1. 瀏覽菜單 / 2. 購物車 / 3. 已送出內容 -->
+        <div class="grid grid-cols-3 bg-cream-200/80 border-b border-cream-300 p-1 text-xs font-bold flex-shrink-0">
+            <button @click="rightMenuTab = 'browse'"
+                    :class="rightMenuTab === 'browse' ? 'bg-white text-espresso-900 shadow-xs' : 'text-espresso-600'"
+                    class="py-2 rounded-xl transition">1. 瀏覽菜單</button>
+            <button @click="rightMenuTab = 'cart'"
+                    :class="rightMenuTab === 'cart' ? 'bg-white text-espresso-900 shadow-xs' : 'text-espresso-600'"
+                    class="py-2 rounded-xl transition flex items-center justify-center gap-1">
+                <span>2. 購物車</span>
+                <span x-show="currentActiveCart.length > 0" class="bg-terracotta text-white text-[10px] px-1.5 rounded-full" x-text="currentCartTotalQty"></span>
+            </button>
+            <button @click="rightMenuTab = 'submitted'"
+                    :class="rightMenuTab === 'submitted' ? 'bg-white text-espresso-900 shadow-xs' : 'text-espresso-600'"
+                    class="py-2 rounded-xl transition flex items-center justify-center gap-1">
+                <span>3. 已送出</span>
+                <span x-show="currentSubmittedOrders.length > 0" class="bg-emerald-600 text-white text-[10px] px-1.5 rounded-full" x-text="currentSubmittedOrders.length"></span>
+            </button>
+        </div>
+
+        <!-- Tab 1：CC.html 完整分類與商品卡片 -->
+        <div x-show="rightMenuTab === 'browse'" class="flex-1 overflow-y-auto p-3.5 space-y-3.5">
+            <!-- 內用尚未選桌提醒條 -->
+            <div x-show="orderMode === 'dine-in' && !activeGuest" class="bg-ocean-700 text-white p-3 rounded-xl flex items-center justify-between gap-2 text-xs">
+                <span>內用點餐請先搭船登島安排桌號！</span>
+                <button @click="openCharacterCreator()" class="px-2.5 py-1 bg-amber-400 text-espresso-900 rounded-lg font-extrabold whitespace-nowrap">🚢 立即登島</button>
+            </div>
+
+            <!-- 雙向模式鎖定提醒條 -->
+            <div x-show="isModeLocked" class="bg-amber-100 border border-amber-400 text-amber-950 px-3 py-2 rounded-xl text-[11px] font-medium flex items-center gap-1.5">
+                <i data-lucide="lock" class="w-3.5 h-3.5 text-terracotta flex-shrink-0"></i>
+                <span x-text="cartHasDineInOnly ? '含「內用限定」餐點，已鎖定為內用點餐' : '含「外帶預訂」餐點，已鎖定為外帶自取'"></span>
+            </div>
+
+            <!-- 分類頁籤（前 3 項統一，第 4 項模式專屬） -->
+            <nav class="flex space-x-1.5 overflow-x-auto hide-scrollbar pb-1">
+                <template x-for="cat in currentCategories" :key="cat.id">
+                    <button @click="activeCategory = cat.id; $nextTick(() => lucide.createIcons())"
+                            :class="activeCategory === cat.id ? 'bg-espresso-800 text-cream-50 shadow' : 'bg-white text-espresso-700 border border-cream-200'"
+                            class="px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap flex items-center gap-1 transition">
+                        <i :data-lucide="cat.icon" class="w-3.5 h-3.5"></i>
+                        <span x-text="cat.name"></span>
+                    </button>
+                </template>
+            </nav>
+
+            <!-- 商品列表 -->
+            <div class="space-y-3">
+                <template x-for="item in filteredProducts" :key="item.id">
+                    <div @click="openProductModal(item)"
+                         class="bg-white rounded-2xl border border-cream-200 overflow-hidden shadow-xs hover:shadow-md transition cursor-pointer flex gap-3 p-2.5">
+                        <div class="relative w-24 h-24 rounded-xl bg-cream-100 overflow-hidden flex-shrink-0">
+                            <img :src="item.image" :alt="item.name"
+                                 :style="'object-position: ' + (item.imagePosition || 'center center')"
+                                 @error="$event.target.src = 'https://images.pexels.com/photos/302899/pexels-photo-302899.jpeg?auto=compress&cs=tinysrgb&w=600'"
+                                 class="w-full h-full object-cover">
+                            <span x-show="item.isWholeCake" class="absolute top-1 left-1 bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">外帶預訂</span>
+                            <span x-show="item.isDineInOnly" class="absolute top-1 left-1 bg-terracotta text-white text-[9px] font-bold px-1.5 py-0.5 rounded">僅限內用</span>
+                        </div>
+                        <div class="flex-1 flex flex-col justify-between min-w-0">
+                            <div>
+                                <h4 class="font-bold text-xs text-espresso-900 truncate" x-text="item.name"></h4>
+                                <p class="text-[11px] text-espresso-600 line-clamp-2 mt-0.5 leading-snug" x-text="item.description"></p>
+                            </div>
+                            <div class="flex items-center justify-between pt-1.5">
+                                <span class="font-extrabold text-xs text-terracotta" x-text="'NT$ ' + (item.isWholeCake ? item.basePrice + ' 起' : item.price)"></span>
+                                <span class="px-2.5 py-1 rounded-lg bg-espresso-800 text-cream-50 text-[10px] font-bold" x-text="item.isWholeCake ? '選擇規格' : '+ 加入'"></span>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- Tab 2：購物車與結帳送出 -->
+        <div x-show="rightMenuTab === 'cart'" class="flex-1 overflow-y-auto p-3.5 space-y-3">
+            <div x-show="currentActiveCart.length === 0" class="text-center py-12 text-xs text-espresso-600 space-y-2">
+                <p>目前購物車是空的</p>
+                <button @click="rightMenuTab = 'browse'" class="px-4 py-2 bg-espresso-800 text-cream-50 rounded-xl font-bold">返回瀏覽菜單</button>
+            </div>
+
+            <div class="space-y-2.5">
+                <template x-for="(cItem, idx) in currentActiveCart" :key="idx">
+                    <div class="bg-white rounded-xl p-3 border border-cream-200 space-y-1.5">
+                        <div class="flex justify-between items-start gap-2">
+                            <span class="font-bold text-xs text-espresso-900" x-text="cItem.name"></span>
+                            <div class="flex items-center gap-2">
+                                <button @click="editCartItem(idx)" class="text-[11px] text-ocean-700 hover:underline font-bold flex items-center gap-0.5">
+                                    <i data-lucide="edit-3" class="w-3 h-3"></i><span>編輯</span>
+                                </button>
+                                <button @click="removeCartItem(idx)" class="text-[11px] text-red-500 hover:underline font-bold">刪除</button>
+                            </div>
+                        </div>
+                        <div class="text-[11px] text-espresso-600">
+                            <template x-if="cItem.isDrink"><span x-text="cItem.options.temp + ' / ' + cItem.options.sweetness"></span></template>
+                            <template x-if="cItem.isWholeCake"><span x-text="cItem.options.size + ' / ' + cItem.options.candle + (cItem.options.candleNum ? '(' + cItem.options.candleNum + ')' : '') + (cItem.options.cardText ? ' / 提字：' + cItem.options.cardText : '')"></span></template>
+                            <p x-show="cItem.options.note" x-text="'備註：' + cItem.options.note"></p>
+                        </div>
+                        <div class="flex justify-between items-center pt-1">
+                            <div class="flex items-center border border-cream-300 rounded-lg bg-cream-50">
+                                <button @click="updateCartQty(idx, -1)" class="px-2 py-0.5 font-bold">-</button>
+                                <span class="px-2.5 text-xs font-bold" x-text="cItem.qty"></span>
+                                <button @click="updateCartQty(idx, 1)" class="px-2 py-0.5 font-bold">+</button>
+                            </div>
+                            <span class="font-bold text-xs text-espresso-900" x-text="'NT$ ' + (cItem.price * cItem.qty)"></span>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <!-- 外帶取貨資訊表單（外帶模式顯示） -->
+            <div x-show="orderMode === 'takeout' && currentActiveCart.length > 0" class="bg-white rounded-xl p-3 border border-cream-200 space-y-2.5 text-xs">
+                <p class="font-bold text-espresso-900">外帶自取聯絡與時間</p>
+                <div x-show="cartHasWholeCake" class="bg-amber-50 border border-amber-300 rounded-lg p-2 text-[11px] text-amber-900">
+                    含整塊蛋糕，最快可取貨日為 <strong x-text="minPickupDate"></strong>（T+3 防呆）
+                </div>
+                <input type="text" x-model.trim="takeoutForm.name" placeholder="訂購人姓名 *" class="w-full bg-cream-50 border border-cream-300 rounded-lg px-2.5 py-2">
+                <input type="tel" x-model.trim="takeoutForm.phone" placeholder="手機號碼 (0912345678) *" maxlength="10" class="w-full bg-cream-50 border border-cream-300 rounded-lg px-2.5 py-2">
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="date" x-model="takeoutForm.pickupDate" :min="minPickupDate" @change="validateTakeoutDate()" class="bg-cream-50 border border-cream-300 rounded-lg px-2 py-1.5">
+                    <select x-model="takeoutForm.pickupTime" class="bg-cream-50 border border-cream-300 rounded-lg px-2 py-1.5">
+                        <template x-for="slot in availableTimeSlots" :key="slot"><option :value="slot" x-text="slot"></option></template>
+                    </select>
+                </div>
+            </div>
+
+            <div x-show="currentActiveCart.length > 0" class="bg-white rounded-xl p-3 border border-cream-200 space-y-2.5">
+                <div class="flex justify-between font-bold text-sm">
+                    <span>小計總金額</span>
+                    <span class="text-terracotta" x-text="'NT$ ' + currentCartTotal"></span>
+                </div>
+                <button @click="openCheckoutModal()"
+                        class="w-full py-3 rounded-xl bg-espresso-900 hover:bg-espresso-800 text-cream-50 font-bold text-xs shadow-lg transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="credit-card" class="w-4 h-4 text-amber-400"></i>
+                    <span x-text="orderMode === 'dine-in' ? '前往內用結帳與送單' : '前往外帶結帳與送單'"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Tab 3：已送出訂單與送達確認 -->
+        <div x-show="rightMenuTab === 'submitted'" class="flex-1 overflow-y-auto p-3.5 space-y-3">
+            <div x-show="currentSubmittedOrders.length === 0" class="text-center py-12 text-xs text-espresso-600">尚未送出任何訂單</div>
+            <template x-for="ord in currentSubmittedOrders" :key="ord.orderNum">
+                <div class="bg-white rounded-xl p-3.5 border border-cream-200 space-y-2 text-xs">
+                    <div class="flex justify-between items-center border-b border-cream-100 pb-2">
+                        <span class="font-extrabold text-espresso-900" x-text="ord.orderNum + ' • ' + ord.targetLabel"></span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                              :class="ord.status === 'completed' ? 'bg-green-100 text-green-800' : (ord.status === 'awaiting_confirm' ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800')"
+                              x-text="getStatusLabel(ord.status)"></span>
+                    </div>
+                    <template x-for="(it, idx) in ord.items" :key="idx">
+                        <div class="flex justify-between text-espresso-700">
+                            <span x-text="it.name + ' x' + it.qty"></span>
+                            <span x-text="'NT$ ' + (it.price * it.qty)"></span>
+                        </div>
+                    </template>
+                    <div class="pt-1 border-t border-cream-100 flex justify-between items-center font-bold">
+                        <span x-text="'付款：' + (ord.paymentMethod || '現場支付')"></span>
+                        <span class="text-terracotta" x-text="'NT$ ' + ord.total"></span>
+                    </div>
+                    <!-- 外帶訂單：顯示取餐 QR Code 憑證（無需客人按確認取餐，店員掃描 QR 即可完成核銷） -->
+                    <div x-show="ord.orderMode === 'takeout'" class="bg-cream-50 border border-cream-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                        <div class="space-y-0.5">
+                            <div class="font-extrabold text-espresso-900 text-[11px]">📱 外帶取餐 QR Code 憑證</div>
+                            <div class="text-[10px] text-espresso-600" x-text="'取貨：' + ord.pickupInfo"></div>
+                            <div class="text-[10px] text-forest-700 font-bold" x-text="ord.status === 'completed' ? '✅ 已掃描 QR 完成取餐' : '到店出示此 QR 供店員掃描核銷'"></div>
+                        </div>
+                        <div class="w-12 h-12 bg-white border border-espresso-300 rounded-lg p-1 flex items-center justify-center flex-shrink-0" x-html="renderMiniQR(ord.orderNum)"></div>
+                    </div>
+                    <!-- 內用訂單：保留客人確認餐點送達桌邊 -->
+                    <button x-show="ord.orderMode === 'dine-in' && ord.status === 'awaiting_confirm'" @click="confirmOrderDelivered(ord.orderNum)"
+                            class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow">
+                        ✅ 確認餐點已送達桌邊
+                    </button>
+                </div>
+            </template>
+        </div>
+    </aside>
+
+    <!-- ==================== 彈窗 1：搭船登島・創建晴天娃娃角色 ==================== -->
+    <div x-show="activeModal === 'character'" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div @click.away="activeModal = null" class="bg-white w-full max-w-md rounded-3xl p-5 space-y-4 shadow-2xl border border-cream-200 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-cream-200 pb-3">
+                <h3 class="font-serif font-bold text-base text-espresso-900">🚢 搭船登島・創建晴天娃娃角色</h3>
+                <button @click="activeModal = null" class="p-1 text-espresso-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold mb-1">1. 客人姓名 / 暱稱 *</label>
+                    <input type="text" x-model.trim="charForm.name" maxlength="12" placeholder="請輸入您的稱呼" class="w-full bg-cream-50 border border-cream-300 rounded-xl px-3 py-2">
+                </div>
+
+                <div>
+                    <label class="block font-bold mb-1">2. 選擇到店人數（智慧配對剛好桌位，不浪費空間）*</label>
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <template x-for="sz in [1, 2, 4, 6]" :key="sz">
+                            <button type="button" @click="charForm.partySize = sz"
+                                    :class="charForm.partySize === sz ? 'bg-espresso-900 text-cream-50 font-bold' : 'bg-cream-50 border border-cream-300 text-espresso-800'"
+                                    class="py-2 rounded-xl text-center">
+                                <div x-text="sz === 4 ? '3~4 人' : (sz === 6 ? '5~6 人' : sz + ' 人')"></div>
+                                <div class="text-[9px] opacity-75" x-text="sz === 1 ? '吧檯區' : (sz === 2 ? '甜蜜雙排' : '沙發區')"></div>
+                            </button>
+                        </template>
+                    </div>
+                    <div class="mt-1.5 bg-cream-100 rounded-lg px-2.5 py-1.5 text-[11px] flex justify-between">
+                        <span>符合此人數的可用空桌：</span>
+                        <strong :class="matchingTablesForParty.length > 0 ? 'text-forest-700' : 'text-red-600'"
+                                x-text="matchingTablesForParty.length > 0 ? matchingTablesForParty.length + ' 桌可安排' : '目前客滿'"></strong>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold mb-1">3. 性別</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" @click="charForm.gender = 'female'" :class="charForm.gender === 'female' ? 'bg-terracotta text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-xl">女生</button>
+                        <button type="button" @click="charForm.gender = 'male'" :class="charForm.gender === 'male' ? 'bg-ocean-700 text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-xl">男生</button>
+                        <button type="button" @click="charForm.gender = 'neutral'" :class="charForm.gender === 'neutral' ? 'bg-forest-700 text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-xl">不拘</button>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="font-bold">4. 晴天娃娃斗篷服裝樣式</label>
+                        <button type="button" @click="randomizeOutfit()" class="text-[11px] text-terracotta font-bold">🎲 隨機搭配服裝</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <template x-for="(sty, i) in outfitStyles" :key="sty.id">
+                            <button type="button" @click="charForm.outfitIndex = i"
+                                    :class="charForm.outfitIndex === i ? 'border-espresso-900 bg-cream-100 font-bold' : 'border-cream-200'"
+                                    class="border p-2 rounded-xl flex items-center gap-2 text-left">
+                                <span class="w-4 h-4 rounded-full flex-shrink-0" :style="`background:${sty.color}`"></span>
+                                <span class="truncate" x-text="sty.name"></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <button @click="boardAndSeatGuest()"
+                    :disabled="!charForm.name || matchingTablesForParty.length === 0"
+                    :class="charForm.name && matchingTablesForParty.length > 0 ? 'bg-ocean-700 hover:bg-ocean-500 text-white' : 'bg-gray-300 text-gray-500 cursor-not-allowed'"
+                    class="w-full py-3 rounded-xl font-bold text-xs shadow-lg transition">
+                🚢 確認登島並自動安排空桌入座
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 2：商品客製化選擇 Modal ==================== -->
+    <div x-show="activeModal === 'product' && selectedProduct" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div @click.away="activeModal = null" class="bg-white w-full max-w-md rounded-3xl p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto">
+            <div class="flex justify-between items-start border-b border-cream-200 pb-3">
+                <div>
+                    <h3 class="font-bold text-base text-espresso-900" x-text="selectedProduct?.name"></h3>
+                    <p class="text-xs text-espresso-600 mt-1" x-text="selectedProduct?.description"></p>
+                </div>
+                <button @click="activeModal = null" class="p-1 text-espresso-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <template x-if="selectedProduct?.isDrink">
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block font-bold mb-1">溫度 / 冰量</label>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <template x-for="t in drinkOptions.temps" :key="t">
+                                    <button @click="modalForm.temp = t" :class="modalForm.temp === t ? 'bg-espresso-800 text-white font-bold' : 'bg-cream-50 border border-cream-200'" class="p-1.5 rounded-lg" x-text="t"></button>
+                                </template>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block font-bold mb-1">甜度</label>
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <template x-for="s in drinkOptions.sweets" :key="s">
+                                    <button @click="modalForm.sweetness = s" :class="modalForm.sweetness === s ? 'bg-espresso-800 text-white font-bold' : 'bg-cream-50 border border-cream-200'" class="p-1.5 rounded-lg" x-text="s"></button>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+
+                <template x-if="selectedProduct?.isWholeCake">
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block font-bold mb-1">蛋糕尺寸</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <template x-for="sz in cakeOptions.sizes" :key="sz.name">
+                                    <button @click="modalForm.size = sz.name; modalForm.price = sz.price"
+                                            :class="modalForm.size === sz.name ? 'border-espresso-900 bg-cream-100 font-bold' : 'border-cream-200'"
+                                            class="border p-2 rounded-xl flex justify-between">
+                                        <span x-text="sz.name"></span><span class="text-terracotta" x-text="'NT$' + sz.price"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block font-bold mb-1">蠟燭選擇</label>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <template x-for="c in cakeOptions.candles" :key="c">
+                                    <button @click="modalForm.candle = c" :class="modalForm.candle === c ? 'bg-espresso-800 text-white font-bold' : 'bg-cream-50 border border-cream-200'" class="p-1.5 rounded-lg" x-text="c"></button>
+                                </template>
+                            </div>
+                            <input x-show="modalForm.candle === '數字蠟燭'" type="text" x-model="modalForm.candleNum" placeholder="請輸入數字 (如: 28)" class="mt-2 w-full bg-cream-50 border border-cream-300 rounded-lg p-2">
+                        </div>
+                        <div>
+                            <label class="block font-bold mb-1">巧克力牌提字 (限15字)</label>
+                            <input type="text" x-model="modalForm.cardText" maxlength="15" placeholder="例如：Happy Birthday!" class="w-full bg-cream-50 border border-cream-300 rounded-lg p-2">
+                        </div>
+                    </div>
+                </template>
+
+                <div>
+                    <label class="block font-bold mb-1">數量與備註</label>
+                    <div class="flex items-center gap-2">
+                        <button @click="if(modalForm.qty > 1) modalForm.qty--" class="w-8 h-8 rounded-lg bg-cream-200 font-bold">-</button>
+                        <span class="font-bold px-2" x-text="modalForm.qty"></span>
+                        <button @click="modalForm.qty++" class="w-8 h-8 rounded-lg bg-cream-200 font-bold">+</button>
+                        <input type="text" x-model="modalForm.note" placeholder="備註 (如: 去堅果)" class="flex-1 bg-cream-50 border border-cream-300 rounded-lg px-2.5 py-2">
+                    </div>
+                </div>
+            </div>
+
+            <button @click="confirmAddProductToCart()" class="w-full py-3 rounded-xl bg-espresso-900 text-cream-50 font-bold text-xs flex justify-between px-4">
+                <span x-text="editingCartIndex !== null ? '儲存購物車修改' : '加入購物車'"></span>
+                <span x-text="'NT$ ' + ((selectedProduct?.isWholeCake ? modalForm.price : selectedProduct?.price || 0) * modalForm.qty)"></span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 3：店員登入（含管理員一鍵快速登入按鈕） ==================== -->
+    <div x-show="activeModal === 'adminLogin'" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div @click.away="activeModal = null" class="bg-white w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl">
+            <div class="bg-espresso-900 text-cream-50 p-5 text-center">
+                <h3 class="font-serif font-bold text-lg">閣樓營運中控室登入</h3>
+                <p class="text-[11px] text-cream-300 mt-1">測試帳號：STAFF001 / 密碼：cafe1234</p>
+            </div>
+            <form @submit.prevent="loginStaff()" class="p-5 space-y-3 text-xs">
+                <input type="text" x-model.trim="staffLoginCode" placeholder="員工代碼 (STAFF001)" class="w-full bg-cream-50 border border-cream-300 rounded-xl px-3.5 py-2.5">
+                <input type="password" x-model="staffLoginPassword" placeholder="登入密碼 (cafe1234)" class="w-full bg-cream-50 border border-cream-300 rounded-xl px-3.5 py-2.5">
+                <p x-show="staffLoginError" x-text="staffLoginError" class="text-red-600 font-bold"></p>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-espresso-900 text-cream-50 font-bold">登入中控室</button>
+                <!-- 恢復管理員快速登入按鈕 -->
+                <button type="button" @click="quickAdminLogin()"
+                        class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold flex items-center justify-center gap-1.5 shadow">
+                    <i data-lucide="zap" class="w-4 h-4"></i>
+                    <span>⚡ 管理員一鍵快速登入（測試專用）</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 4：店員後台訂單管理中心 ==================== -->
+    <div x-show="activeModal === 'admin'" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div @click.away="activeModal = null" class="bg-cream-100 w-full max-w-2xl rounded-3xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="bg-espresso-900 text-cream-50 p-4 flex justify-between items-center">
+                <div>
+                    <h3 class="font-serif font-bold text-base">店員全局出餐監控中心</h3>
+                    <p class="text-[11px] text-cream-300" x-text="'真實登島客人：' + totalSeatedHeadcount + ' 人 • 總訂單：' + allOrders.length + ' 筆'"></p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button @click="logoutStaff()" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-xs font-bold">登出</button>
+                    <button @click="activeModal = null" class="p-1 text-cream-200"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+
+            <div class="p-4 overflow-y-auto space-y-3 text-xs">
+                <!-- 內用入座桌位管理：客人離開時點擊「讓出空位」，人物會走回碼頭搭船離開，空位立即釋出 -->
+                <div class="bg-white rounded-2xl p-3.5 border border-cream-200 space-y-2 shadow-xs">
+                    <div class="flex justify-between items-center border-b border-cream-100 pb-2">
+                        <span class="font-extrabold text-espresso-900 flex items-center gap-1.5">
+                            <i data-lucide="armchair" class="w-4 h-4 text-forest-700"></i>
+                            <span>內用桌位與登島客人管理</span>
+                        </span>
+                        <span class="text-[11px] font-bold text-forest-700" x-text="'目前剩餘空桌：' + emptyTableCount + ' / 10 桌'"></span>
+                    </div>
+                    <div x-show="seatedGuests.length === 0" class="text-center py-2 text-espresso-500">目前尚無內用客人入座</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <template x-for="g in seatedGuests" :key="g.id">
+                            <div class="flex items-center justify-between bg-cream-50 border border-cream-200 rounded-xl px-3 py-2">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span class="w-3 h-3 rounded-full flex-shrink-0 border border-espresso-300" :style="`background:${g.outfitColor}`"></span>
+                                    <div class="truncate">
+                                        <div class="font-bold text-espresso-900 truncate" x-text="g.tableLabel + ' • ' + g.name"></div>
+                                        <div class="text-[10px] text-espresso-600" x-text="g.partySize + ' 人入座中'"></div>
+                                    </div>
+                                </div>
+                                <button @click="releaseGuestSeat(g.id)"
+                                        class="ml-2 px-2.5 py-1.5 rounded-lg bg-terracotta hover:bg-espresso-800 text-white text-[11px] font-extrabold whitespace-nowrap shadow-xs transition">
+                                    讓出空位
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <div x-show="allOrders.length === 0" class="text-center py-8 text-espresso-600">目前尚無任何訂單，請先由顧客端登島點餐或外帶預訂。</div>
+                <template x-for="ord in allOrders" :key="ord.orderNum">
+                    <div class="bg-white rounded-2xl p-3.5 border border-cream-200 space-y-2 shadow-xs">
+                        <div class="flex justify-between items-center border-b border-cream-100 pb-2">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="font-extrabold text-espresso-900" x-text="ord.orderNum"></span>
+                                <span class="px-2 py-0.5 rounded bg-terracotta text-white text-[10px] font-bold" x-text="ord.targetLabel"></span>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                                      :class="ord.status === 'completed' ? 'bg-green-100 text-green-800' : (ord.status === 'awaiting_confirm' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800')"
+                                      x-text="getStatusLabel(ord.status)"></span>
+                            </div>
+                            <span class="font-bold text-terracotta" x-text="'NT$ ' + ord.total"></span>
+                        </div>
+                        <div class="space-y-1 text-espresso-700">
+                            <template x-for="(it, i) in ord.items" :key="i">
+                                <div x-text="'• ' + it.name + ' x' + it.qty + (it.options.note ? ' (' + it.options.note + ')' : '')"></div>
+                            </template>
+                        </div>
+                        <div class="pt-1 flex gap-2">
+                            <!-- 內用訂單流程 -->
+                            <button x-show="ord.orderMode === 'dine-in' && ord.status === 'pending'" @click="dispatchOrderToGuest(ord.orderNum)"
+                                    class="flex-1 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">
+                                🛎️ 完成製作，送出餐點並通知客人確認
+                            </button>
+                            <div x-show="ord.orderMode === 'dine-in' && ord.status === 'awaiting_confirm'" class="flex-1 py-2 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 font-bold text-center">
+                                ⏳ 已送達，等待客人點擊確認按鈕...
+                            </div>
+                            <!-- 外帶訂單流程：製作完成後直接掃描客人取餐 QR 完成訂單 -->
+                            <button x-show="ord.orderMode === 'takeout' && ord.status !== 'completed'" @click="scanTakeoutQRComplete(ord.orderNum)"
+                                    class="flex-1 py-2 rounded-xl bg-ocean-700 hover:bg-ocean-500 text-white font-bold flex items-center justify-center gap-1.5">
+                                <i data-lucide="qr-code" class="w-4 h-4"></i>
+                                <span>📷 掃描客人取餐 QR 完成訂單</span>
+                            </button>
+                            <div x-show="ord.status === 'completed'" class="flex-1 py-1.5 rounded-xl bg-green-50 text-green-800 font-bold text-center">
+                                <span x-text="ord.orderMode === 'takeout' ? '✅ 已掃描 QR 核銷取餐完成' : '✅ 雙方已確認完成'"></span>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 5：庭園星光許願樹評價（評價數＝樹上星星數） ==================== -->
+    <div x-show="activeModal === 'reviews'" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div @click.away="activeModal = null" class="bg-cream-100 w-full max-w-md rounded-3xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="bg-forest-700 text-white p-4 flex justify-between items-center">
+                <div>
+                    <h3 class="font-serif font-bold text-base">⭐ 庭園星光許願樹</h3>
+                    <p class="text-[11px] text-emerald-100" x-text="'目前共有 ' + reviews.length + ' 則評價（樹上已點亮 ' + reviews.length + ' 顆星）'"></p>
+                </div>
+                <button @click="activeModal = null" class="p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-4 overflow-y-auto space-y-3 text-xs">
+                <form @submit.prevent="submitReview()" class="bg-white rounded-2xl p-3.5 border border-cream-200 space-y-2">
+                    <input type="text" x-model.trim="reviewForm.name" placeholder="您的姓名 *" class="w-full bg-cream-50 border border-cream-300 rounded-lg px-2.5 py-2">
+                    <div class="flex items-center gap-1 text-xl">
+                        <template x-for="s in 5" :key="s">
+                            <button type="button" @click="reviewForm.rating = s" :class="s <= reviewForm.rating ? 'text-amber-500' : 'text-gray-300'">★</button>
+                        </template>
+                    </div>
+                    <textarea x-model.trim="reviewForm.content" rows="2" placeholder="分享您的用餐感受（送出後許願樹會多亮一顆星）*" class="w-full bg-cream-50 border border-cream-300 rounded-lg px-2.5 py-2"></textarea>
+                    <button type="submit" class="w-full py-2.5 rounded-xl bg-forest-700 text-white font-bold">送出評價並點亮許願星</button>
+                </form>
+
+                <template x-for="rev in reviews" :key="rev.id">
+                    <div class="bg-white rounded-xl p-3 border border-cream-200">
+                        <div class="flex justify-between font-bold">
+                            <span x-text="rev.name"></span>
+                            <span class="text-amber-500" x-text="'★'.repeat(rev.rating)"></span>
+                        </div>
+                        <p class="text-espresso-700 mt-1" x-text="rev.content"></p>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 6：內用 / 外帶統一結帳介面 ==================== -->
+    <div x-show="activeModal === 'checkout'" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div @click.away="activeModal = null" class="bg-white w-full max-w-md rounded-3xl overflow-hidden shadow-2xl border border-cream-200 flex flex-col max-h-[90vh]">
+            <div class="bg-espresso-900 text-cream-50 p-4 flex justify-between items-center">
+                <div>
+                    <h3 class="font-serif font-bold text-base flex items-center gap-1.5">
+                        <i data-lucide="wallet" class="w-4 h-4 text-amber-400"></i>
+                        <span x-text="orderMode === 'dine-in' ? '內用桌邊結帳櫃檯' : '外帶預訂結帳櫃檯'"></span>
+                    </h3>
+                    <p class="text-[11px] text-cream-300 mt-0.5"
+                       x-text="orderMode === 'dine-in' ? (activeGuest ? activeGuest.tableLabel + ' • ' + activeGuest.name : '') : ('取餐人：' + takeoutForm.name + ' (' + takeoutForm.phone + ')')"></p>
+                </div>
+                <button @click="activeModal = null" class="p-1 text-cream-200"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <div class="p-4 overflow-y-auto space-y-3.5 text-xs">
+                <!-- 訂單明細摘要 -->
+                <div class="bg-cream-50 rounded-2xl p-3 border border-cream-200 space-y-1.5">
+                    <div class="font-bold text-espresso-900 border-b border-cream-200 pb-1.5 flex justify-between">
+                        <span>結帳餐點明細</span>
+                        <span x-text="'共 ' + currentCartTotalQty + ' 份'"></span>
+                    </div>
+                    <template x-for="(it, idx) in currentActiveCart" :key="idx">
+                        <div class="flex justify-between text-espresso-700">
+                            <span x-text="it.name + ' x' + it.qty"></span>
+                            <span class="font-semibold" x-text="'NT$ ' + (it.price * it.qty)"></span>
+                        </div>
+                    </template>
+                    <div x-show="orderMode === 'takeout'" class="pt-1 border-t border-cream-200 text-[11px] text-espresso-600"
+                         x-text="'預約取餐：' + takeoutForm.pickupDate + ' ' + takeoutForm.pickupTime"></div>
+                </div>
+
+                <!-- 付款方式選擇（內用/外帶皆支援） -->
+                <div class="space-y-1.5">
+                    <label class="block font-bold text-espresso-900">1. 選擇付款方式</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <template x-for="pm in paymentMethods" :key="pm.id">
+                            <button type="button" @click="checkoutForm.paymentMethod = pm.name"
+                                    :class="checkoutForm.paymentMethod === pm.name ? 'bg-espresso-900 text-cream-50 font-bold ring-2 ring-amber-400' : 'bg-cream-50 border border-cream-300 text-espresso-800'"
+                                    class="py-2.5 px-2 rounded-xl flex flex-col items-center gap-1 transition">
+                                <i :data-lucide="pm.icon" class="w-4 h-4"></i>
+                                <span class="text-[11px]" x-text="pm.name"></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- 電子發票 / 載具選項 -->
+                <div class="space-y-1.5">
+                    <label class="block font-bold text-espresso-900">2. 發票開立方式</label>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button type="button" @click="checkoutForm.invoiceType = '紙本發票'" :class="checkoutForm.invoiceType === '紙本發票' ? 'bg-forest-700 text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-lg">紙本發票</button>
+                        <button type="button" @click="checkoutForm.invoiceType = '手機載具'" :class="checkoutForm.invoiceType === '手機載具' ? 'bg-forest-700 text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-lg">手機載具</button>
+                        <button type="button" @click="checkoutForm.invoiceType = '公司統編'" :class="checkoutForm.invoiceType === '公司統編' ? 'bg-forest-700 text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-lg">公司統編</button>
+                    </div>
+                    <input x-show="checkoutForm.invoiceType === '手機載具'" type="text" x-model.trim="checkoutForm.carrierCode" placeholder="請輸入載具條碼 (如 /AB12345)" class="w-full bg-cream-50 border border-cream-300 rounded-lg px-2.5 py-2">
+                    <input x-show="checkoutForm.invoiceType === '公司統編'" type="text" x-model.trim="checkoutForm.taxId" maxlength="8" placeholder="請輸入 8 碼統一編號" class="w-full bg-cream-50 border border-cream-300 rounded-lg px-2.5 py-2">
+                </div>
+
+                <!-- 應付總金額 -->
+                <div class="bg-amber-50 border border-amber-300 rounded-2xl p-3 flex justify-between items-center">
+                    <span class="font-bold text-espresso-900">應付總金額（免收服務費）</span>
+                    <span class="text-lg font-extrabold text-terracotta" x-text="'NT$ ' + currentCartTotal"></span>
+                </div>
+            </div>
+
+            <div class="p-4 pt-0">
+                <button @click="confirmCheckoutAndSubmit()"
+                        class="w-full py-3 rounded-xl bg-terracotta hover:bg-espresso-900 text-white font-extrabold text-xs shadow-lg transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                    <span x-text="'確認付款 NT$ ' + currentCartTotal + ' 並送出訂單'"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast 提示 -->
+    <div x-show="toast.show" x-transition x-cloak
+         class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 bg-espresso-900 text-cream-50 px-4 py-2 rounded-full shadow-2xl text-xs font-bold whitespace-nowrap">
+        <span x-text="toast.message"></span>
+    </div>
+
+    <script>
+        // ==================== 3D 濱海群島引擎（修正人物防消失/防下沉＋許願樹星光連動） ====================
+        const Archipelago3DEngine = {
+            scene: null, camera: null, renderer: null, appRef: null,
+            clock: new THREE.Clock(),
+            clickableMeshes: [],
+            ambientLight: null, sunLight: null, hemiLight: null,
+            waterMesh: null, clouds: [], seagulls: [],
+            ferryGroup: null, ferryArrivalTimer: 0,
+            staffNPCs: [], guestCharacters: [],
+            pairingLinesGroup: null, routeGroup: null, routePulseMeshes: [],
+            wishingTreeCrownPos: new THREE.Vector3(-14.5, 4.3, 14.5),
+            wishingStarsGroup: null, wishingStars: [],
+            raycaster: new THREE.Raycaster(), pointer: new THREE.Vector2(),
+            spherical: { theta: 0.42, phi: 0.94, radius: 42 },
+            targetLookAt: new THREE.Vector3(0, 1.0, 1.5),
+            desiredSpherical: { theta: 0.42, phi: 0.94, radius: 42 },
+            desiredLookAt: new THREE.Vector3(0, 1.0, 1.5),
+            isDragging: false, prevPointer: { x: 0, y: 0 }, dragMoved: false,
+
+            islandsConfig: [
+                { id: 'seating', label: '海景木屋座位島', sub: '吧檯 • 甜蜜雙排 • 沙發區', icon: 'utensils', pos: new THREE.Vector3(0, 0, 0), radius: 9.2, pinOffsetY: 5.2 },
+                { id: 'coffee', label: '精品手沖咖啡島', sub: '手沖咖啡 NT$150起', icon: 'coffee', pos: new THREE.Vector3(-17.5, 0, -9.5), radius: 5.0, pinOffsetY: 5.2 },
+                { id: 'tea', label: '日月潭茶韻茶屋島', sub: '特調茶飲 NT$150起', icon: 'cup-soda', pos: new THREE.Vector3(17.5, 0, -9.5), radius: 5.0, pinOffsetY: 5.2 },
+                { id: 'brunch', label: '內用早午餐廚房島', sub: '內用限定 NT$260起', icon: 'flame', pos: new THREE.Vector3(-19.5, 0, 4.5), radius: 5.0, pinOffsetY: 5.2 },
+                { id: 'desserts', label: '輕食與甜點櫃島', sub: '現做輕食 NT$130起', icon: 'sandwich', pos: new THREE.Vector3(19.5, 0, 4.5), radius: 5.0, pinOffsetY: 5.2 },
+                { id: 'cake', label: '慶生蛋糕預約工坊', sub: '提前3天預訂 NT$850起', icon: 'cake', pos: new THREE.Vector3(0, 0, -19.5), radius: 5.4, pinOffsetY: 5.6 },
+                { id: 'takeout', label: '濱海取貨結帳驛站', sub: '外帶自取 / 憑證核銷', icon: 'shopping-bag', pos: new THREE.Vector3(14.5, 0, 15.5), radius: 5.0, pinOffsetY: 5.2 },
+                { id: 'reviews', label: '庭園星光許願樹島', sub: '評價數＝樹上星星數', icon: 'star', pos: new THREE.Vector3(-14.5, 0, 14.5), radius: 5.0, pinOffsetY: 5.8 },
+                { id: 'admin', label: '閣樓營運中控島', sub: '店員監控 & 出餐核銷', icon: 'shield-check', pos: new THREE.Vector3(0, 0, 19.5), radius: 4.8, pinOffsetY: 5.6 }
+            ],
+
+            tablesConfig: [
+                { id: 'bar-1', label: '吧檯 1 號位', zone: '吧檯區', capacity: 1, pos: new THREE.Vector3(-3.3, 0.56, -4.4), rotY: 0 },
+                { id: 'bar-2', label: '吧檯 2 號位', zone: '吧檯區', capacity: 1, pos: new THREE.Vector3(-1.1, 0.56, -4.4), rotY: 0 },
+                { id: 'bar-3', label: '吧檯 3 號位', zone: '吧檯區', capacity: 1, pos: new THREE.Vector3(1.1, 0.56, -4.4), rotY: 0 },
+                { id: 'bar-4', label: '吧檯 4 號位', zone: '吧檯區', capacity: 1, pos: new THREE.Vector3(3.3, 0.56, -4.4), rotY: 0 },
+                { id: 'sweet-a', label: '甜蜜雙人 A 桌', zone: '甜蜜雙排區', capacity: 2, pos: new THREE.Vector3(-4.8, 0.56, -0.5), rotY: Math.PI / 2 },
+                { id: 'sweet-b', label: '甜蜜雙人 B 桌', zone: '甜蜜雙排區', capacity: 2, pos: new THREE.Vector3(-4.8, 0.56, 2.2), rotY: Math.PI / 2 },
+                { id: 'sweet-c', label: '甜蜜雙人 C 桌', zone: '甜蜜雙排區', capacity: 2, pos: new THREE.Vector3(-4.8, 0.56, 4.9), rotY: Math.PI / 2 },
+                { id: 'sofa-4a', label: '沙發 4 人 1 桌', zone: '沙發走道區', capacity: 4, pos: new THREE.Vector3(4.4, 0.56, -0.4), rotY: 0 },
+                { id: 'sofa-4b', label: '沙發 4 人 2 桌', zone: '沙發走道區', capacity: 4, pos: new THREE.Vector3(4.4, 0.56, 2.6), rotY: 0 },
+                { id: 'sofa-6a', label: '沙發 6 人大桌', zone: '沙發走道區', capacity: 6, pos: new THREE.Vector3(3.2, 0.56, 5.5), rotY: 0 }
+            ],
+
+            init(appRef) {
+                this.appRef = appRef;
+                const container = document.getElementById('canvas-container');
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color('#B8D4CE');
+                this.scene.fog = new THREE.FogExp2('#B8D4CE', 0.008);
+
+                this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 250);
+                this.updateCameraFromSpherical();
+
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                this.renderer.shadowMap.enabled = true;
+                container.appendChild(this.renderer.domElement);
+
+                this.setupLights();
+                this.buildOceanAndSky();
+                this.buildAllIslandsAndBridges();
+                this.buildWishingTreeStars();
+                this.buildBoardingFerry();
+                this.buildStaffNPCs();
+                this.buildPairingArcs();
+                this.bindControls(this.renderer.domElement);
+                window.addEventListener('resize', () => this.onResize());
+                this.animate();
+            },
+
+            // 安全地表高度計算：確保所有晴天娃娃人物永遠踩在島嶼或跨海棧橋上方，絕不沉入海底
+            getSafeSurfaceY(x, z) {
+                let maxY = 0.56;
+                for (const isl of this.islandsConfig) {
+                    const dx = x - isl.pos.x;
+                    const dz = z - isl.pos.z;
+                    if (Math.hypot(dx, dz) <= isl.radius + 0.5) {
+                        maxY = Math.max(maxY, 0.56);
+                    }
+                }
+                return maxY;
+            },
+
+            setupLights() {
+                this.hemiLight = new THREE.HemisphereLight('#F3E8D2', '#648F7B', 0.62);
+                this.scene.add(this.hemiLight);
+                this.ambientLight = new THREE.AmbientLight('#EFE2C8', 0.35);
+                this.scene.add(this.ambientLight);
+                this.sunLight = new THREE.DirectionalLight('#F7DFB5', 0.88);
+                this.sunLight.position.set(24, 34, 20);
+                this.sunLight.castShadow = true;
+                this.sunLight.shadow.mapSize.set(2048, 2048);
+                this.scene.add(this.sunLight);
+            },
+
+            buildOceanAndSky() {
+                const waterGeo = new THREE.PlaneGeometry(240, 240, 48, 48);
+                waterGeo.rotateX(-Math.PI / 2);
+                this.waterBaseY = new Float32Array(waterGeo.attributes.position.count);
+                for (let i = 0; i < waterGeo.attributes.position.count; i++) {
+                    this.waterBaseY[i] = Math.sin(waterGeo.attributes.position.getX(i) * 0.25) * 0.08;
+                }
+                this.waterMesh = new THREE.Mesh(waterGeo, new THREE.MeshStandardMaterial({ color: '#3B89AC', roughness: 0.48, flatShading: true }));
+                this.waterMesh.position.y = -0.55;
+                this.waterMesh.receiveShadow = true;
+                this.scene.add(this.waterMesh);
+
+                // 漂浮低多邊形雲朵
+                const cloudMat = new THREE.MeshStandardMaterial({ color: '#EFE9DC', roughness: 0.95, flatShading: true });
+                for (let i = 0; i < 8; i++) {
+                    const g = new THREE.Group();
+                    for (let j = 0; j < 3; j++) {
+                        const b = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4 - j * 0.25, 0), cloudMat);
+                        b.position.x = (j - 1) * 1.1;
+                        g.add(b);
+                    }
+                    g.position.set(-40 + i * 11, 16 + (i % 3) * 2.5, -35 - (i % 2) * 10);
+                    this.scene.add(g);
+                    this.clouds.push(g);
+                }
+            },
+
+            createHexIsland(pos, radius, height = 1.0) {
+                const group = new THREE.Group();
+                group.position.copy(pos);
+                const sand = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.35, radius + 0.65, height * 0.6, 6),
+                    new THREE.MeshStandardMaterial({ color: '#DFC79E', roughness: 0.9, flatShading: true }));
+                sand.position.y = -0.25;
+                sand.receiveShadow = true;
+
+                const grass = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius + 0.2, height * 0.55, 6),
+                    new THREE.MeshStandardMaterial({ color: '#5D9664', roughness: 0.88, flatShading: true }));
+                grass.position.y = 0.28;
+                grass.receiveShadow = true;
+                group.add(sand, grass);
+
+                // 島嶼邊緣大量低多邊形綠植（椰子樹、圓冠闊葉樹、灌木叢）
+                const leafMat = new THREE.MeshStandardMaterial({ color: '#366E41', roughness: 0.85, flatShading: true });
+                const brightLeafMat = new THREE.MeshStandardMaterial({ color: '#4F8C50', roughness: 0.85, flatShading: true });
+                const trunkMat = new THREE.MeshStandardMaterial({ color: '#785037', roughness: 0.9, flatShading: true });
+
+                const treeCount = radius > 7 ? 12 : 7;
+                for (let i = 0; i < treeCount; i++) {
+                    const ang = (i / treeCount) * Math.PI * 2 + 0.3;
+                    const r = radius - 0.85;
+                    const tx = Math.cos(ang) * r;
+                    const tz = Math.sin(ang) * r;
+                    const tree = new THREE.Group();
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 1.3, 5), trunkMat);
+                    trunk.position.y = 0.65;
+                    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), i % 2 === 0 ? leafMat : brightLeafMat);
+                    crown.position.y = 1.5;
+                    crown.castShadow = true;
+                    tree.add(trunk, crown);
+                    tree.position.set(tx, 0.55, tz);
+                    group.add(tree);
+                }
+
+                this.scene.add(group);
+                return group;
+            },
+
+            createWoodenBridge(p1, p2, r1 = 0, r2 = 0) {
+                const dir = p2.clone().sub(p1);
+                const totalDist = dir.length();
+                if (totalDist <= 0.001) return;
+                dir.normalize();
+
+                // 橋樑起點與終點剛好停在兩側島嶼邊緣（略微內縮 0.25 讓木板自然銜接草地邊緣，不延伸進島內陸地）
+                const startOffset = r1 > 0 ? Math.max(0, r1 - 0.25) : 0;
+                const endOffset = r2 > 0 ? Math.max(0, r2 - 0.25) : 0;
+                const startPt = p1.clone().addScaledVector(dir, startOffset);
+                const endPt = p2.clone().addScaledVector(dir, -endOffset);
+
+                const dist = startPt.distanceTo(endPt);
+                if (dist <= 0.2) return;
+
+                const mid = startPt.clone().add(endPt).multiplyScalar(0.5);
+                const angle = Math.atan2(endPt.x - startPt.x, endPt.z - startPt.z);
+                const bridge = new THREE.Group();
+                bridge.position.set(mid.x, 0.52, mid.z);
+                bridge.rotation.y = angle;
+
+                const woodMat = new THREE.MeshStandardMaterial({ color: '#8C6D58', roughness: 0.78, flatShading: true });
+                const steps = Math.max(4, Math.floor(dist * 1.5));
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps - 0.5;
+                    const archY = Math.cos(t * Math.PI) * 0.22;
+                    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.12, 0.52), woodMat);
+                    plank.position.set(0, archY, t * dist);
+                    plank.receiveShadow = true;
+                    bridge.add(plank);
+                }
+                this.scene.add(bridge);
+            },
+
+            buildAllIslandsAndBridges() {
+                const creamMat = new THREE.MeshStandardMaterial({ color: '#EDE3D2', roughness: 0.78, flatShading: true });
+                const woodMat = new THREE.MeshStandardMaterial({ color: '#5C4033', roughness: 0.7, flatShading: true });
+                const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#2A1C13', roughness: 0.7, flatShading: true });
+                const terraMat = new THREE.MeshStandardMaterial({ color: '#C86D51', roughness: 0.6, flatShading: true });
+                const amberMat = new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.5, flatShading: true });
+
+                this.islandsConfig.forEach(cfg => {
+                    const isl = this.createHexIsland(cfg.pos, cfg.radius);
+                    isl.traverse(m => { if (m.isMesh) { m.userData.islandId = cfg.id; this.clickableMeshes.push(m); } });
+                });
+
+                // 跨海木棧橋連接中央島與周邊島嶼（接到島嶼邊緣即止）
+                const centerIsl = this.islandsConfig[0];
+                for (let i = 1; i < this.islandsConfig.length; i++) {
+                    const targetIsl = this.islandsConfig[i];
+                    this.createWoodenBridge(centerIsl.pos, targetIsl.pos, centerIsl.radius, targetIsl.radius);
+                }
+
+                // 結帳島 (takeout) 與 許願樹島 (reviews) 各新增一座橋連接至中控島 (admin)
+                const takeoutIsl = this.islandsConfig.find(i => i.id === 'takeout');
+                const reviewsIsl = this.islandsConfig.find(i => i.id === 'reviews');
+                const adminIsl = this.islandsConfig.find(i => i.id === 'admin');
+                if (takeoutIsl && adminIsl) {
+                    this.createWoodenBridge(takeoutIsl.pos, adminIsl.pos, takeoutIsl.radius, adminIsl.radius);
+                }
+                if (reviewsIsl && adminIsl) {
+                    this.createWoodenBridge(reviewsIsl.pos, adminIsl.pos, reviewsIsl.radius, adminIsl.radius);
+                }
+
+                // 南側登島接駁碼頭棧橋（從中控島南緣延伸至碼頭）
+                this.createWoodenBridge(adminIsl.pos, new THREE.Vector3(0, 0, 24.5), adminIsl.radius, 0);
+
+                // 中央座位島三大分區：吧檯區(1人)、甜蜜雙排區(2人)、沙發走道區(4/6人)
+                const barCounter = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.9, 0.9), darkWoodMat);
+                barCounter.position.set(0, 1.0, -5.3);
+                barCounter.castShadow = true;
+                this.scene.add(barCounter);
+
+                this.tablesConfig.forEach(tCfg => {
+                    const tGroup = new THREE.Group();
+                    tGroup.position.copy(tCfg.pos);
+                    tGroup.rotation.y = tCfg.rotY;
+
+                    const w = tCfg.capacity === 6 ? 2.4 : (tCfg.capacity === 4 ? 1.6 : 1.05);
+                    const d = tCfg.capacity === 1 ? 0.65 : 1.05;
+                    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), woodMat);
+                    top.position.y = 0.75;
+                    top.castShadow = true;
+                    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.75, 6), darkWoodMat);
+                    leg.position.y = 0.37;
+                    tGroup.add(top, leg);
+
+                    // 依容量生成對應椅子/沙發與座位座標
+                    tCfg.seatOffsets = [];
+                    if (tCfg.capacity === 1) {
+                        tCfg.seatOffsets.push(new THREE.Vector3(0, 0, 0));
+                    } else if (tCfg.capacity === 2) {
+                        tCfg.seatOffsets.push(new THREE.Vector3(0, 0, -0.78), new THREE.Vector3(0, 0, 0.78));
+                        [-0.78, 0.78].forEach(zOff => {
+                            const ch = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 0.5), terraMat);
+                            ch.position.set(0, 0.22, zOff);
+                            tGroup.add(ch);
+                        });
+                    } else if (tCfg.capacity === 4) {
+                        tCfg.seatOffsets.push(new THREE.Vector3(-0.45, 0, -0.82), new THREE.Vector3(0.45, 0, -0.82), new THREE.Vector3(-0.45, 0, 0.82), new THREE.Vector3(0.45, 0, 0.82));
+                        [-0.82, 0.82].forEach(zOff => {
+                            const sofa = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.55), terraMat);
+                            sofa.position.set(0, 0.25, zOff);
+                            tGroup.add(sofa);
+                        });
+                    } else {
+                        tCfg.seatOffsets.push(new THREE.Vector3(-0.7, 0, -0.85), new THREE.Vector3(0, 0, -0.85), new THREE.Vector3(0.7, 0, -0.85),
+                                             new THREE.Vector3(-0.7, 0, 0.85), new THREE.Vector3(0, 0, 0.85), new THREE.Vector3(0.7, 0, 0.85));
+                        [-0.85, 0.85].forEach(zOff => {
+                            const sofa = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.52, 0.58), amberMat);
+                            sofa.position.set(0, 0.26, zOff);
+                            tGroup.add(sofa);
+                        });
+                    }
+
+                    tGroup.traverse(m => { if (m.isMesh) { m.userData.tableId = tCfg.id; this.clickableMeshes.push(m); } });
+                    this.scene.add(tGroup);
+                });
+
+                // 各小島專屬主題工作台與器具建模（取代原本的房子）
+                const steelMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.35, metalness: 0.4, flatShading: true });
+                const darkSteelMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.3, flatShading: true });
+                const glassMat = new THREE.MeshStandardMaterial({ color: '#BAE6FD', roughness: 0.2, transparent: true, opacity: 0.72, flatShading: true });
+                const goldMat = new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.35, metalness: 0.35, flatShading: true });
+                const pinkMat = new THREE.MeshStandardMaterial({ color: '#F472B6', roughness: 0.6, flatShading: true });
+                const leafTeaMat = new THREE.MeshStandardMaterial({ color: '#3F7D4C', roughness: 0.75, flatShading: true });
+                const screenMat = new THREE.MeshStandardMaterial({ color: '#38BDF8', emissive: '#0284C7', emissiveIntensity: 0.5, flatShading: true });
+
+                const makeCounterTable = (w = 2.8, d = 1.3, h = 0.85, topMat = woodMat) => {
+                    const g = new THREE.Group();
+                    const base = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, h - 0.1, d * 0.85), creamMat);
+                    base.position.y = (h - 0.1) / 2;
+                    base.castShadow = true;
+                    base.receiveShadow = true;
+                    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), topMat);
+                    top.position.y = h;
+                    top.castShadow = true;
+                    g.add(base, top);
+                    return g;
+                };
+
+                this.islandsConfig.slice(1).forEach(cfg => {
+                    if (cfg.id === 'reviews') {
+                        // 庭園星光許願樹島
+                        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.75, 2.8, 7), woodMat);
+                        trunk.position.set(cfg.pos.x, 1.9, cfg.pos.z);
+                        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.3, 1),
+                            new THREE.MeshStandardMaterial({ color: '#448249', roughness: 0.8, flatShading: true }));
+                        crown.position.set(cfg.pos.x, 4.3, cfg.pos.z);
+                        crown.castShadow = true;
+                        [trunk, crown].forEach(m => { m.userData.islandId = 'reviews'; this.clickableMeshes.push(m); });
+                        this.scene.add(trunk, crown);
+                        this.wishingTreeCrownPos.set(cfg.pos.x, 4.3, cfg.pos.z);
+                        return;
+                    }
+
+                    const station = new THREE.Group();
+                    station.position.set(cfg.pos.x, 0.55, cfg.pos.z);
+
+                    if (cfg.id === 'coffee') {
+                        // 精品手沖咖啡島：咖啡吧台 + 義式濃縮咖啡機 + 磨豆機 + 手沖壺與咖啡杯
+                        const table = makeCounterTable(3.0, 1.35, 0.86, darkWoodMat);
+                        station.add(table);
+
+                        // 義式雙孔咖啡機
+                        const machine = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.65), steelMat);
+                        machine.position.set(-0.65, 1.28, -0.05);
+                        machine.castShadow = true;
+                        const machineTop = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.08, 0.58), terraMat);
+                        machineTop.position.set(-0.65, 1.66, -0.05);
+                        const brewHead = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.14, 8), darkSteelMat);
+                        brewHead.position.set(-0.65, 1.18, 0.28);
+
+                        // 電動磨豆機與豆倉
+                        const grinder = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.45, 0.36), darkSteelMat);
+                        grinder.position.set(0.15, 1.14, -0.1);
+                        const hopper = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.38, 8), glassMat);
+                        hopper.rotation.x = Math.PI;
+                        hopper.position.set(0.15, 1.54, -0.1);
+
+                        // 手沖細口壺與馬克杯
+                        const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.18, 0.28, 8), goldMat);
+                        kettle.position.set(0.75, 1.06, 0.1);
+                        const cup1 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.16, 8), creamMat);
+                        cup1.position.set(1.12, 1.0, 0.18);
+                        const cup2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.16, 8), terraMat);
+                        cup2.position.set(-0.65, 1.0, 0.28);
+
+                        station.add(machine, machineTop, brewHead, grinder, hopper, kettle, cup1, cup2);
+
+                    } else if (cfg.id === 'tea') {
+                        // 日月潭茶韻茶屋島：原木茶席桌 + 煮茶陶爐茶壺 + 茶葉罐 + 抹茶碗與茶筅
+                        const table = makeCounterTable(3.0, 1.35, 0.84, woodMat);
+                        station.add(table);
+
+                        // 紅泥煮茶爐與黑鐵茶壺
+                        const stove = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.26, 8), terraMat);
+                        stove.position.set(-0.75, 1.03, 0);
+                        const teapot = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 7), darkSteelMat);
+                        teapot.scale.set(1.1, 0.85, 1.1);
+                        teapot.position.set(-0.75, 1.32, 0);
+                        const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 0.28, 6), darkSteelMat);
+                        spout.rotation.z = -0.7;
+                        spout.position.set(-0.48, 1.38, 0);
+
+                        // 兩罐茶葉罐（紅玉紅茶 / 靜岡抹茶）
+                        const caddy1 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.42, 8), leafTeaMat);
+                        caddy1.position.set(0.05, 1.11, -0.18);
+                        const caddy2 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.38, 8), amberMat);
+                        caddy2.position.set(0.48, 1.09, -0.18);
+
+                        // 抹茶碗與茶杯組
+                        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.13, 0.18, 8), leafTeaMat);
+                        bowl.position.set(0.28, 0.99, 0.26);
+                        const teacup1 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.14, 8), creamMat);
+                        teacup1.position.set(0.92, 0.97, 0.15);
+                        const teacup2 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.14, 8), creamMat);
+                        teacup2.position.set(1.16, 0.97, -0.05);
+
+                        station.add(stove, teapot, spout, caddy1, caddy2, bowl, teacup1, teacup2);
+
+                    } else if (cfg.id === 'brunch') {
+                        // 內用早午餐廚房島：不鏽鋼料理台 + 雙口瓦斯煎爐 + 平底煎鍋荷包蛋 + 砧板法式吐司
+                        const table = makeCounterTable(3.1, 1.4, 0.86, steelMat);
+                        station.add(table);
+
+                        // 雙口爐台
+                        const range = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.22, 0.78), darkSteelMat);
+                        range.position.set(-0.68, 1.03, -0.05);
+                        // 平底鍋與煎蛋
+                        const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.08, 10), darkSteelMat);
+                        pan.position.set(-0.92, 1.18, 0.02);
+                        const panHandle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.42), woodMat);
+                        panHandle.position.set(-0.92, 1.2, 0.45);
+                        const eggWhite = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.03, 8), creamMat);
+                        eggWhite.position.set(-0.92, 1.23, 0.02);
+                        const eggYolk = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), goldMat);
+                        eggYolk.position.set(-0.92, 1.25, 0.02);
+
+                        // 湯鍋
+                        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.28, 10), steelMat);
+                        pot.position.set(-0.35, 1.28, -0.12);
+
+                        // 木質砧板與早午餐餐盤
+                        const board = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.06, 0.52), woodMat);
+                        board.position.set(0.55, 0.95, 0.08);
+                        const toast = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.28), amberMat);
+                        toast.position.set(0.42, 1.03, 0.08);
+                        const salad = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), leafTeaMat);
+                        salad.position.set(0.74, 1.04, 0.06);
+
+                        station.add(range, pan, panHandle, eggWhite, eggYolk, pot, board, toast, salad);
+
+                    } else if (cfg.id === 'desserts') {
+                        // 輕食與甜點櫃島：甜點展示台 + 玻璃冷藏甜點櫃 + 多層點心架 + 可頌與焦糖布丁
+                        const table = makeCounterTable(3.0, 1.35, 0.84, creamMat);
+                        station.add(table);
+
+                        // 透明玻璃甜點冷藏櫃
+                        const showcase = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.78, 0.78), glassMat);
+                        showcase.position.set(-0.58, 1.29, -0.05);
+                        const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.04, 0.68), steelMat);
+                        shelf.position.set(-0.58, 1.28, -0.05);
+                        const pudding1 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.16, 8), goldMat);
+                        pudding1.position.set(-0.88, 1.02, 0.05);
+                        const pudding2 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.16, 8), terraMat);
+                        pudding2.position.set(-0.32, 1.02, 0.05);
+                        const croissant = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.06, 6, 8, Math.PI), amberMat);
+                        croissant.rotation.x = Math.PI / 2;
+                        croissant.position.set(-0.58, 1.35, 0.02);
+
+                        // 雙層下午茶點心盤架
+                        const standPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.65, 6), goldMat);
+                        standPole.position.set(0.72, 1.22, 0.05);
+                        const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 10), creamMat);
+                        tier1.position.set(0.72, 1.08, 0.05);
+                        const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 10), creamMat);
+                        tier2.position.set(0.72, 1.38, 0.05);
+                        const berryTart = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.09, 8), pinkMat);
+                        berryTart.position.set(0.72, 1.44, 0.05);
+
+                        station.add(showcase, shelf, pudding1, pudding2, croissant, standPole, tier1, tier2, berryTart);
+
+                    } else if (cfg.id === 'cake') {
+                        // 慶生蛋糕預約工坊：烘焙裱花台 + 旋轉裱花盤與雙層草莓慶生蛋糕 + 烤箱與擀麵棍
+                        const table = makeCounterTable(3.1, 1.4, 0.84, woodMat);
+                        station.add(table);
+
+                        // 裱花轉盤與雙層草莓千層慶生蛋糕
+                        const turntable = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.42, 0.1, 12), steelMat);
+                        turntable.position.set(-0.15, 0.95, 0.08);
+                        const cakeBase = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.28, 12), creamMat);
+                        cakeBase.position.set(-0.15, 1.14, 0.08);
+                        const cakeTop = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.22, 12), pinkMat);
+                        cakeTop.position.set(-0.15, 1.39, 0.08);
+                        const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.18, 6), goldMat);
+                        candle.position.set(-0.15, 1.58, 0.08);
+
+                        // 烘焙烤箱
+                        const oven = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.68, 0.68), terraMat);
+                        oven.position.set(-1.0, 1.24, -0.1);
+                        const ovenDoor = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 0.05), darkSteelMat);
+                        ovenDoor.position.set(-1.0, 1.22, 0.25);
+
+                        // 禮盒與鮮奶油擠花袋
+                        const cakeBox = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.36, 0.55), creamMat);
+                        cakeBox.position.set(0.88, 1.08, -0.05);
+                        const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.06, 0.12), terraMat);
+                        ribbon.position.set(0.88, 1.27, -0.05);
+
+                        station.add(turntable, cakeBase, cakeTop, candle, oven, ovenDoor, cakeBox, ribbon);
+
+                    } else if (cfg.id === 'takeout') {
+                        // 濱海取貨結帳驛站：收銀櫃台 + POS 觸控收銀機 + 外帶牛皮紙袋與外帶杯架
+                        const table = makeCounterTable(3.0, 1.35, 0.86, woodMat);
+                        station.add(table);
+
+                        // POS 結帳機與刷卡機
+                        const posStand = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.22), darkSteelMat);
+                        posStand.position.set(-0.72, 1.05, 0);
+                        const posScreen = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.38, 0.06), darkSteelMat);
+                        posScreen.rotation.x = -0.25;
+                        posScreen.position.set(-0.72, 1.28, 0.04);
+                        const posFace = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.3, 0.02), screenMat);
+                        posFace.rotation.x = -0.25;
+                        posFace.position.set(-0.72, 1.28, 0.075);
+
+                        // 外帶牛皮紙袋與手提咖啡杯組
+                        const bag1 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.46, 0.26), amberMat);
+                        bag1.position.set(0.25, 1.15, -0.05);
+                        const bag2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.24), terraMat);
+                        bag2.position.set(0.72, 1.13, 0.05);
+                        const togoCup = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.22, 8), creamMat);
+                        togoCup.position.set(1.12, 1.03, 0.15);
+
+                        station.add(posStand, posScreen, posFace, bag1, bag2, togoCup);
+
+                    } else if (cfg.id === 'admin') {
+                        // 閣樓營運中控島：營運指揮桌 + 雙螢幕出餐監控主機 + 訂單看板與對講機
+                        const table = makeCounterTable(2.9, 1.3, 0.84, darkWoodMat);
+                        station.add(table);
+
+                        // 雙螢幕中控監控台
+                        const mon1 = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.06), darkSteelMat);
+                        mon1.position.set(-0.45, 1.24, -0.1);
+                        mon1.rotation.y = 0.22;
+                        const mon1Scr = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.36, 0.02), screenMat);
+                        mon1Scr.position.set(-0.44, 1.24, -0.065);
+                        mon1Scr.rotation.y = 0.22;
+
+                        const mon2 = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.06), darkSteelMat);
+                        mon2.position.set(0.35, 1.24, -0.1);
+                        mon2.rotation.y = -0.22;
+                        const mon2Scr = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.36, 0.02), screenMat);
+                        mon2Scr.position.set(0.34, 1.24, -0.065);
+                        mon2Scr.rotation.y = -0.22;
+
+                        // 桌邊小立牌與對講呼叫器
+                        const bell = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), goldMat);
+                        bell.position.set(0.95, 0.96, 0.18);
+
+                        station.add(mon1, mon1Scr, mon2, mon2Scr, bell);
+                    }
+
+                    station.traverse(m => { if (m.isMesh) { m.userData.islandId = cfg.id; this.clickableMeshes.push(m); } });
+                    this.scene.add(station);
+                });
+            },
+
+            // ==================== 許願樹星光連動：評價數 = 樹上星星數 ====================
+            buildWishingTreeStars() {
+                if (this.wishingStarsGroup) this.scene.remove(this.wishingStarsGroup);
+                this.wishingStarsGroup = new THREE.Group();
+                this.wishingStars = [];
+                const count = this.appRef ? this.appRef.reviews.length : 0;
+                const starMat = new THREE.MeshStandardMaterial({
+                    color: '#FBBF24', emissive: '#F59E0B', emissiveIntensity: 0.9, roughness: 0.2, flatShading: true
+                });
+
+                for (let i = 0; i < count; i++) {
+                    const goldenAngle = i * 2.39996;
+                    const elev = 0.25 + ((i % 5) / 5) * 1.15;
+                    const r = 2.35;
+                    const sx = this.wishingTreeCrownPos.x + Math.cos(goldenAngle) * Math.sin(elev) * r;
+                    const sy = this.wishingTreeCrownPos.y + Math.cos(elev) * r * 0.85;
+                    const sz = this.wishingTreeCrownPos.z + Math.sin(goldenAngle) * Math.sin(elev) * r;
+
+                    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), starMat);
+                    star.position.set(sx, sy, sz);
+                    star.userData.islandId = 'reviews';
+                    this.clickableMeshes.push(star);
+                    this.wishingStarsGroup.add(star);
+                    this.wishingStars.push({ mesh: star, phase: i * 0.8 });
+                }
+                this.scene.add(this.wishingStarsGroup);
+            },
+
+            // ==================== 晴天娃娃（Teru Teru Bozu）3D 建模（關閉視錐剔除防消失） ====================
+            createTeruBozuCharacter({ outfitColor = '#FFFFFF', ribbonColor = '#C86D51', isStaff = false }) {
+                const group = new THREE.Group();
+                const headMat = new THREE.MeshStandardMaterial({ color: '#F5EFE4', roughness: 0.58, flatShading: true });
+                const bodyMat = new THREE.MeshStandardMaterial({ color: outfitColor, roughness: 0.55, flatShading: true });
+                const ribbonMat = new THREE.MeshStandardMaterial({ color: ribbonColor, roughness: 0.5, flatShading: true });
+                const eyeMat = new THREE.MeshStandardMaterial({ color: '#2A1C13', roughness: 0.3 });
+                const blushMat = new THREE.MeshStandardMaterial({ color: '#F48FB1', roughness: 0.6 });
+
+                // 三角形晴天娃娃斗篷身體（底部貼齊 y=0）
+                const body = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.92, 10), bodyMat);
+                body.position.y = 0.46;
+                body.castShadow = true;
+
+                // 領結緞帶
+                const collar = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.055, 6, 12), ribbonMat);
+                collar.rotation.x = Math.PI / 2;
+                collar.position.y = 0.88;
+
+                // 圓滾滾晴天娃娃頭部
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), headMat);
+                head.position.y = 1.18;
+                head.castShadow = true;
+
+                // 豆豆眼與腮紅
+                [-0.1, 0.1].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), eyeMat);
+                    eye.position.set(ex, 1.2, 0.29);
+                    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), blushMat);
+                    blush.scale.set(1.2, 0.7, 0.4);
+                    blush.position.set(ex * 1.65, 1.13, 0.28);
+                    group.add(eye, blush);
+                });
+
+                group.add(body, collar, head);
+
+                if (isStaff) {
+                    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.22, 8), ribbonMat);
+                    hat.position.y = 1.52;
+                    group.add(hat);
+                }
+
+                // 關鍵修正：關閉視錐體誤判剔除，避免人物移動時突然消失
+                group.traverse(obj => { obj.frustumCulled = false; });
+                return group;
+            },
+
+            buildBoardingFerry() {
+                const ferry = new THREE.Group();
+                ferry.position.set(2.5, -0.32, 25.2);
+                const hull = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 3.4), new THREE.MeshStandardMaterial({ color: '#3D2B1F', flatShading: true }));
+                const deck = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 3.0), new THREE.MeshStandardMaterial({ color: '#8C6D58', flatShading: true }));
+                deck.position.y = 0.25;
+                const captain = this.createTeruBozuCharacter({ outfitColor: '#1E3A8A', ribbonColor: '#F59E0B', isStaff: true });
+                captain.scale.setScalar(0.85);
+                captain.position.set(0, 0.32, -0.75);
+                ferry.add(hull, deck, captain);
+                ferry.traverse(m => { if (m.isMesh) { m.userData.isFerry = true; this.clickableMeshes.push(m); } });
+                this.scene.add(ferry);
+                this.ferryGroup = ferry;
+            },
+
+            triggerFerryArrival() {
+                this.ferryArrivalTimer = 3.2;
+            },
+
+            pickRandomIslandRoamPoint(islandId) {
+                const isl = this.islandsConfig.find(i => i.id === islandId);
+                if (!isl) return new THREE.Vector3(0, 0.56, 0);
+                // 在各自島嶼草地範圍內隨機選點，並避開正中央工作台區域 (半徑 1.8 ~ radius - 1.35)
+                const angle = Math.random() * Math.PI * 2;
+                const minR = 1.85;
+                const maxR = Math.max(minR + 0.5, isl.radius - 1.35);
+                const r = minR + Math.random() * (maxR - minR);
+                return new THREE.Vector3(
+                    isl.pos.x + Math.cos(angle) * r,
+                    0.56,
+                    isl.pos.z + Math.sin(angle) * r
+                );
+            },
+
+            buildStaffNPCs() {
+                const staffConfigs = [
+                    { name: '手沖咖啡師', islandId: 'coffee', outfit: '#3D2B1F', ribbon: '#D97706' },
+                    { name: '茶韻茶藝師', islandId: 'tea', outfit: '#2D5A42', ribbon: '#F59E0B' },
+                    { name: '早午餐主廚', islandId: 'brunch', outfit: '#C86D51', ribbon: '#FDFBF7' },
+                    { name: '甜點輕食師', islandId: 'desserts', outfit: '#D97706', ribbon: '#FDFBF7' },
+                    { name: '蛋糕裱花師', islandId: 'cake', outfit: '#EC4899', ribbon: '#FDFBF7' },
+                    { name: '驛站結帳員', islandId: 'takeout', outfit: '#1E3A8A', ribbon: '#FBBF24' },
+                    { name: '中控營運員', islandId: 'admin', outfit: '#334155', ribbon: '#38BDF8' },
+                    { name: '巡場送餐店員', islandId: 'seating', outfit: '#2D5A42', ribbon: '#FBBF24', isServer: true, path: [
+                        new THREE.Vector3(-14.5, 0.56, -7.5), new THREE.Vector3(0, 0.56, 0), new THREE.Vector3(14.5, 0.56, 13.5), new THREE.Vector3(0, 0.56, 0)
+                    ]}
+                ];
+
+                staffConfigs.forEach((sc, idx) => {
+                    const mesh = this.createTeruBozuCharacter({ outfitColor: sc.outfit, ribbonColor: sc.ribbon, isStaff: true });
+                    const startPos = sc.isServer ? sc.path[0].clone() : this.pickRandomIslandRoamPoint(sc.islandId);
+                    const initialTarget = sc.isServer ? sc.path[1].clone() : this.pickRandomIslandRoamPoint(sc.islandId);
+                    mesh.position.copy(startPos);
+                    this.scene.add(mesh);
+                    this.staffNPCs.push({
+                        mesh,
+                        islandId: sc.islandId,
+                        roamTarget: initialTarget,
+                        idleTimer: Math.random() * 1.2,
+                        path: sc.path || [],
+                        wpIndex: 0,
+                        speed: sc.isServer ? 2.5 : (1.35 + (idx % 3) * 0.25),
+                        phase: idx * 1.1,
+                        isServer: !!sc.isServer,
+                        deliveryTarget: null,
+                        deliveryTimer: 0
+                    });
+                });
+            },
+
+            dispatchServerToTable(tableId) {
+                const tbl = this.tablesConfig.find(t => t.id === tableId);
+                const server = this.staffNPCs.find(s => s.isServer);
+                if (tbl && server) {
+                    server.deliveryTarget = new THREE.Vector3(tbl.pos.x, 0.56, tbl.pos.z);
+                    server.deliveryTimer = 7.0;
+                }
+            },
+
+            // ==================== 真實客人晴天娃娃登島並沿棧橋走到專屬座位 ====================
+            spawnGuestGroupCharacters(guestGroup) {
+                const tbl = this.tablesConfig.find(t => t.id === guestGroup.tableId);
+                if (!tbl) return;
+
+                const dockStart = new THREE.Vector3(0, 0.56, 22.5);
+                const adminHub = new THREE.Vector3(0, 0.56, 19.5);
+                const centerHub = new THREE.Vector3(0, 0.56, 0);
+
+                for (let m = 0; m < guestGroup.partySize; m++) {
+                    const offset = tbl.seatOffsets[m] || new THREE.Vector3(0, 0, 0);
+                    const rotatedOffset = offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), tbl.rotY);
+                    const seatWorldPos = new THREE.Vector3(tbl.pos.x + rotatedOffset.x, 0.56, tbl.pos.z + rotatedOffset.z);
+
+                    const charMesh = this.createTeruBozuCharacter({
+                        outfitColor: guestGroup.outfitColor,
+                        ribbonColor: guestGroup.ribbonColor,
+                        isStaff: false
+                    });
+                    charMesh.scale.setScalar(m === 0 ? 0.96 : 0.88);
+
+                    const startOffset = new THREE.Vector3((m - (guestGroup.partySize - 1) / 2) * 0.45, 0, 0);
+                    charMesh.position.copy(dockStart).add(startOffset);
+                    charMesh.userData.tableId = guestGroup.tableId;
+                    charMesh.traverse(ch => { if (ch.isMesh) { ch.userData.tableId = guestGroup.tableId; this.clickableMeshes.push(ch); } });
+                    this.scene.add(charMesh);
+
+                    this.guestCharacters.push({
+                        guestId: guestGroup.id,
+                        mesh: charMesh,
+                        waypoints: [
+                            dockStart.clone().add(startOffset),
+                            adminHub.clone().add(startOffset),
+                            centerHub.clone(),
+                            seatWorldPos
+                        ],
+                        wpIdx: 0,
+                        speed: 3.8,
+                        phase: m * 0.7,
+                        seated: false,
+                        leaving: false
+                    });
+                }
+            },
+
+            departGuestGroupCharacters(guestId) {
+                const dockEnd = new THREE.Vector3(0, 0.56, 23.6);
+                const adminHub = new THREE.Vector3(0, 0.56, 19.5);
+                const centerHub = new THREE.Vector3(0, 0.56, 0);
+
+                // 移除該組客人的桌面點擊判定
+                this.guestCharacters.forEach((gc, idx) => {
+                    if (gc.guestId === guestId && !gc.leaving) {
+                        gc.leaving = true;
+                        gc.seated = false;
+                        const spread = new THREE.Vector3(((idx % 3) - 1) * 0.35, 0, 0);
+                        gc.waypoints = [
+                            centerHub.clone().add(spread),
+                            adminHub.clone().add(spread),
+                            dockEnd.clone().add(spread)
+                        ];
+                        gc.wpIdx = 0;
+                        gc.speed = 3.6;
+                    }
+                });
+                this.triggerFerryArrival();
+            },
+
+            buildPairingArcs() {
+                this.pairingLinesGroup = new THREE.Group();
+                this.pairingLinesGroup.visible = false;
+                const pairs = [
+                    [new THREE.Vector3(-17.5, 2.5, -9.5), new THREE.Vector3(0, 3.0, -19.5), '#D97706'],
+                    [new THREE.Vector3(17.5, 2.5, -9.5), new THREE.Vector3(-19.5, 2.5, 4.5), '#C86D51']
+                ];
+                pairs.forEach(([p1, p2, col]) => {
+                    const mid = p1.clone().add(p2).multiplyScalar(0.5);
+                    mid.y += 4.5;
+                    const curve = new THREE.QuadraticBezierCurve3(p1, mid, p2);
+                    const line = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.08, 6, false),
+                        new THREE.MeshBasicMaterial({ color: col }));
+                    this.pairingLinesGroup.add(line);
+                });
+                this.scene.add(this.pairingLinesGroup);
+            },
+
+            setPairingLinesVisible(v) { if (this.pairingLinesGroup) this.pairingLinesGroup.visible = v; },
+
+            show3DRoute(type, tableId = null) {
+                if (this.routeGroup) this.scene.remove(this.routeGroup);
+                this.routeGroup = new THREE.Group();
+                this.routePulseMeshes = [];
+
+                let pts = [new THREE.Vector3(0, 0.72, 23.5), new THREE.Vector3(0, 0.72, 19.5), new THREE.Vector3(0, 0.72, 0), new THREE.Vector3(14.5, 0.72, 15.5)];
+                if (type === 'dine-in' && tableId) {
+                    const tbl = this.tablesConfig.find(t => t.id === tableId);
+                    if (tbl) {
+                        pts = [new THREE.Vector3(-17.5, 0.72, -9.5), new THREE.Vector3(0, 0.72, 0), new THREE.Vector3(tbl.pos.x, 0.72, tbl.pos.z)];
+                    }
+                }
+                const curve = new THREE.CatmullRomCurve3(pts);
+                const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.14, 8, false),
+                    new THREE.MeshBasicMaterial({ color: '#10B981' }));
+                this.routeGroup.add(tube);
+                this.scene.add(this.routeGroup);
+            },
+
+            setRouteVisible(v) { if (this.routeGroup) this.routeGroup.visible = v; },
+
+            flyTo(pos, radius = 24) {
+                this.desiredLookAt.set(pos.x, 1.0, pos.z);
+                this.desiredSpherical.radius = radius;
+            },
+
+            resetOverview() {
+                this.desiredLookAt.set(0, 1.0, 1.5);
+                this.desiredSpherical = { theta: 0.42, phi: 0.94, radius: 42 };
+            },
+
+            updateEnvironment(timeOfDay, weather) {
+                const isNight = timeOfDay >= 18.5;
+                const isSunset = weather === 'sunset' || (timeOfDay >= 16.5 && timeOfDay < 18.5);
+                const isRain = weather === 'rain';
+
+                let skyHex = '#B8D4CE';
+                if (isNight) skyHex = '#172544';
+                else if (isRain) skyHex = '#8398A6';
+                else if (isSunset) skyHex = '#E8A878';
+
+                this.scene.background.set(skyHex);
+                this.scene.fog.color.set(skyHex);
+                this.sunLight.intensity = isNight ? 0.32 : (isRain ? 0.52 : 0.88);
+                this.sunLight.color.set(isSunset ? '#E07A48' : '#F7DFB5');
+            },
+
+            updateCameraFromSpherical() {
+                const { theta, phi, radius } = this.spherical;
+                this.camera.position.set(
+                    this.targetLookAt.x + radius * Math.sin(phi) * Math.sin(theta),
+                    this.targetLookAt.y + radius * Math.cos(phi),
+                    this.targetLookAt.z + radius * Math.sin(phi) * Math.cos(theta)
+                );
+                this.camera.lookAt(this.targetLookAt);
+            },
+
+            bindControls(dom) {
+                this.dragButton = 0;
+                dom.addEventListener('contextmenu', e => e.preventDefault());
+                dom.addEventListener('pointerdown', e => {
+                    this.isDragging = true;
+                    this.dragButton = e.button;
+                    this.dragMoved = false;
+                    this.prevPointer = { x: e.clientX, y: e.clientY };
+                });
+                window.addEventListener('pointermove', e => {
+                    if (!this.isDragging) return;
+                    const dx = e.clientX - this.prevPointer.x;
+                    const dy = e.clientY - this.prevPointer.y;
+                    if (Math.hypot(dx, dy) > 4) this.dragMoved = true;
+                    this.prevPointer = { x: e.clientX, y: e.clientY };
+                    if (this.dragButton === 2 || e.buttons === 2) {
+                        // 右鍵拖曳：沿畫面水平與前後方向平移鏡頭
+                        const panSpeed = this.desiredSpherical.radius * 0.0014;
+                        const theta = this.spherical.theta;
+                        const rightX = Math.cos(theta);
+                        const rightZ = -Math.sin(theta);
+                        const forwardX = -Math.sin(theta);
+                        const forwardZ = -Math.cos(theta);
+                        this.desiredLookAt.x = Math.max(-32, Math.min(32, this.desiredLookAt.x - dx * panSpeed * rightX + dy * panSpeed * forwardX));
+                        this.desiredLookAt.z = Math.max(-32, Math.min(32, this.desiredLookAt.z - dx * panSpeed * rightZ + dy * panSpeed * forwardZ));
+                    } else {
+                        // 左鍵拖曳：旋轉視角
+                        this.desiredSpherical.theta -= dx * 0.006;
+                        this.desiredSpherical.phi = Math.max(0.32, Math.min(1.38, this.desiredSpherical.phi - dy * 0.005));
+                    }
+                });
+                window.addEventListener('pointerup', e => {
+                    if (this.isDragging && !this.dragMoved && this.dragButton === 0) this.handleCanvasClick(e);
+                    this.isDragging = false;
+                });
+                dom.addEventListener('wheel', e => {
+                    e.preventDefault();
+                    this.desiredSpherical.radius = Math.max(14, Math.min(62, this.desiredSpherical.radius + e.deltaY * 0.02));
+                }, { passive: false });
+            },
+
+            handleCanvasClick(e) {
+                const rect = this.renderer.domElement.getBoundingClientRect();
+                this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+                this.raycaster.setFromCamera(this.pointer, this.camera);
+                const hits = this.raycaster.intersectObjects(this.clickableMeshes, false);
+                if (!hits.length) return;
+                const data = hits[0].object.userData;
+                if (data.isFerry) this.appRef.openCharacterCreator();
+                else if (data.tableId) this.appRef.handleTablePinClick(data.tableId);
+                else if (data.islandId) this.appRef.handleLandmarkClick(data.islandId);
+            },
+
+            onResize() {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+            },
+
+            projectToScreen(vec3) {
+                const v = vec3.clone().project(this.camera);
+                return {
+                    x: (v.x * 0.5 + 0.5) * window.innerWidth,
+                    y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+                    visible: v.z < 1 && v.x >= -1.1 && v.x <= 1.1 && v.y >= -1.1 && v.y <= 1.1
+                };
+            },
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                const dt = Math.min(this.clock.getDelta(), 0.05);
+                const t = this.clock.getElapsedTime();
+
+                // 海浪與雲朵
+                if (this.waterMesh) {
+                    const posAttr = this.waterMesh.geometry.attributes.position;
+                    for (let i = 0; i < posAttr.count; i++) {
+                        posAttr.setY(i, this.waterBaseY[i] + Math.sin(t * 1.6 + posAttr.getX(i) * 0.3) * 0.06);
+                    }
+                    posAttr.needsUpdate = true;
+                }
+                this.clouds.forEach((c, idx) => {
+                    c.position.x += dt * (0.45 + idx * 0.05);
+                    if (c.position.x > 55) c.position.x = -55;
+                });
+
+                // 許願樹星光旋轉
+                this.wishingStars.forEach(s => {
+                    s.mesh.rotation.y += dt * 1.8;
+                    s.mesh.scale.setScalar(0.9 + Math.sin(t * 3 + s.phase) * 0.15);
+                });
+
+                // 接駁木船靠岸波動
+                if (this.ferryGroup) {
+                    if (this.ferryArrivalTimer > 0) {
+                        this.ferryArrivalTimer -= dt;
+                        this.ferryGroup.position.z = THREE.MathUtils.lerp(this.ferryGroup.position.z, 23.8, dt * 3);
+                    } else {
+                        this.ferryGroup.position.z = THREE.MathUtils.lerp(this.ferryGroup.position.z, 25.2, dt * 1.5);
+                    }
+                    this.ferryGroup.position.y = -0.32 + Math.sin(t * 2.2) * 0.06;
+                }
+
+                // 店員 NPC 移動（各廚房/功能島店員在各自島上隨機走動，巡場員負責跨島送餐）
+                this.staffNPCs.forEach(npc => {
+                    if (npc.isServer) {
+                        const target = (npc.deliveryTimer > 0 && npc.deliveryTarget) ? npc.deliveryTarget : npc.path[npc.wpIndex];
+                        if (npc.deliveryTimer > 0) npc.deliveryTimer -= dt;
+                        const dx = target.x - npc.mesh.position.x;
+                        const dz = target.z - npc.mesh.position.z;
+                        const dist = Math.hypot(dx, dz);
+                        if (dist > 0.18) {
+                            npc.mesh.position.x += (dx / dist) * npc.speed * dt;
+                            npc.mesh.position.z += (dz / dist) * npc.speed * dt;
+                            npc.mesh.rotation.y = Math.atan2(dx, dz);
+                        } else if (!npc.deliveryTimer) {
+                            npc.wpIndex = (npc.wpIndex + 1) % npc.path.length;
+                        }
+                        const baseY = this.getSafeSurfaceY(npc.mesh.position.x, npc.mesh.position.z);
+                        npc.mesh.position.y = baseY + Math.abs(Math.sin(t * 5 + npc.phase)) * 0.06;
+                        return;
+                    }
+
+                    // 各功能島專屬店員：在各自島嶼範圍內隨機移動與短暫駐足料理
+                    if (npc.idleTimer > 0) {
+                        npc.idleTimer -= dt;
+                        // 駐足時朝向島嶼中央工作台料理
+                        const isl = this.islandsConfig.find(i => i.id === npc.islandId);
+                        if (isl) {
+                            const lookAngle = Math.atan2(isl.pos.x - npc.mesh.position.x, isl.pos.z - npc.mesh.position.z);
+                            npc.mesh.rotation.y = THREE.MathUtils.lerp(npc.mesh.rotation.y, lookAngle, dt * 4);
+                        }
+                        npc.mesh.position.y = 0.56 + Math.sin(t * 3.2 + npc.phase) * 0.025;
+                        return;
+                    }
+
+                    const dx = npc.roamTarget.x - npc.mesh.position.x;
+                    const dz = npc.roamTarget.z - npc.mesh.position.z;
+                    const dist = Math.hypot(dx, dz);
+                    if (dist > 0.16) {
+                        npc.mesh.position.x += (dx / dist) * npc.speed * dt;
+                        npc.mesh.position.z += (dz / dist) * npc.speed * dt;
+                        npc.mesh.rotation.y = Math.atan2(dx, dz);
+                        npc.mesh.position.y = 0.56 + Math.abs(Math.sin(t * 5.2 + npc.phase)) * 0.055;
+                    } else {
+                        npc.idleTimer = 0.8 + Math.random() * 1.8;
+                        npc.roamTarget = this.pickRandomIslandRoamPoint(npc.islandId);
+                    }
+                });
+
+                // 登島客人晴天娃娃沿棧橋走到指定座位；離席時沿原路走回接駁船登船離開
+                for (let i = this.guestCharacters.length - 1; i >= 0; i--) {
+                    const gc = this.guestCharacters[i];
+                    const wp = gc.waypoints[gc.wpIdx];
+                    const dx = wp.x - gc.mesh.position.x;
+                    const dz = wp.z - gc.mesh.position.z;
+                    const dist = Math.hypot(dx, dz);
+                    if (dist > 0.14) {
+                        gc.mesh.position.x += (dx / dist) * gc.speed * dt;
+                        gc.mesh.position.z += (dz / dist) * gc.speed * dt;
+                        gc.mesh.rotation.y = Math.atan2(dx, dz);
+                        const baseY = this.getSafeSurfaceY(gc.mesh.position.x, gc.mesh.position.z);
+                        gc.mesh.position.y = baseY + Math.abs(Math.sin(t * 7 + gc.phase)) * 0.08;
+                    } else if (gc.wpIdx < gc.waypoints.length - 1) {
+                        gc.wpIdx++;
+                    } else if (gc.leaving) {
+                        // 已走到碼頭上船離開，移除 3D 模型與點擊參考
+                        gc.mesh.traverse(ch => {
+                            if (ch.isMesh) {
+                                const cIdx = this.clickableMeshes.indexOf(ch);
+                                if (cIdx !== -1) this.clickableMeshes.splice(cIdx, 1);
+                            }
+                        });
+                        this.scene.remove(gc.mesh);
+                        this.guestCharacters.splice(i, 1);
+                    } else {
+                        gc.seated = true;
+                        gc.mesh.position.y = 0.56 + Math.sin(t * 2.4 + gc.phase) * 0.03;
+                    }
+                }
+
+                // 更新懸浮名牌螢幕投影
+                if (this.appRef) {
+                    if (this.ferryGroup) {
+                        const fScr = this.projectToScreen(this.ferryGroup.position.clone().add(new THREE.Vector3(0, 1.8, 0)));
+                        this.appRef.ferryPin = fScr;
+                    }
+                    this.appRef.landmarkPins = this.islandsConfig.map(cfg => {
+                        const scr = this.projectToScreen(cfg.pos.clone().add(new THREE.Vector3(0, cfg.pinOffsetY, 0)));
+                        return { id: cfg.id, label: cfg.label, sub: cfg.sub, icon: cfg.icon, ...scr };
+                    });
+                    this.appRef.tablePins = this.tablesConfig.map(tCfg => {
+                        const scr = this.projectToScreen(tCfg.pos.clone().add(new THREE.Vector3(0, 1.75, 0)));
+                        const occ = this.appRef.seatedGuests.find(g => g.tableId === tCfg.id) || null;
+                        const hasAwaitingConfirm = this.appRef.allOrders.some(o => o.tableId === tCfg.id && o.status === 'awaiting_confirm');
+                        return { id: tCfg.id, label: tCfg.label, capacity: tCfg.capacity, occupiedBy: occ, hasAwaitingConfirm, ...scr };
+                    });
+                    this.appRef.staffStatusPins = this.appRef.allOrders
+                        .filter(o => o.status !== 'completed')
+                        .map(o => {
+                            let worldPos = new THREE.Vector3(14.5, 3.6, 15.5);
+                            if (o.orderMode === 'dine-in' && o.tableId) {
+                                const tCfg = this.tablesConfig.find(t => t.id === o.tableId);
+                                if (tCfg) worldPos = tCfg.pos.clone().add(new THREE.Vector3(0, 2.55, 0));
+                            }
+                            return { orderNum: o.orderNum, status: o.status, targetLabel: o.targetLabel, ...this.projectToScreen(worldPos) };
+                        });
+                }
+
+                // 平滑運鏡
+                this.spherical.theta = THREE.MathUtils.lerp(this.spherical.theta, this.desiredSpherical.theta, dt * 5);
+                this.spherical.phi = THREE.MathUtils.lerp(this.spherical.phi, this.desiredSpherical.phi, dt * 5);
+                this.spherical.radius = THREE.MathUtils.lerp(this.spherical.radius, this.desiredSpherical.radius, dt * 5);
+                this.targetLookAt.lerp(this.desiredLookAt, dt * 5);
+                this.updateCameraFromSpherical();
+
+                this.renderer.render(this.scene, this.camera);
+            }
+        };
+
+        // ==================== Alpine.js 主應用程式（完整整合 CC.html 菜單與防呆邏輯） ====================
+        function sleepCafe3DApp() {
+            return {
+                orderMode: 'dine-in',
+                activeCategory: 'coffee',
+                rightMenuOpen: true,
+                rightMenuTab: 'browse',
+                activeModal: null,
+                selectedProduct: null,
+                editingCartIndex: null,
+                timeOfDay: 14.0,
+                weather: 'sunny',
+                layers: { labels: true, pairings: false, liveOps: true, routeVisible: false },
+
+                ferryPin: { x: 0, y: 0, visible: false },
+                landmarkPins: [],
+                tablePins: [],
+                staffStatusPins: [],
+
+                // 晴天娃娃服裝樣式
+                outfitStyles: [
+                    { id: 'cream', name: '奶油白斗篷', color: '#FDFBF7', ribbon: '#C86D51' },
+                    { id: 'terra', name: '赤陶橘斗篷', color: '#C86D51', ribbon: '#FDFBF7' },
+                    { id: 'forest', name: '森系綠斗篷', color: '#3B6E52', ribbon: '#FBBF24' },
+                    { id: 'ocean', name: '海風藍斗篷', color: '#2B8CBE', ribbon: '#FFFFFF' }
+                ],
+                charForm: { name: '', partySize: 2, gender: 'female', outfitIndex: 0 },
+                seatedGuests: [],
+                activeGuestId: null,
+                tableCarts: {},
+                takeoutCart: [],
+                takeoutForm: {
+                    name: '', phone: '',
+                    pickupDate: new Date().toISOString().split('T')[0],
+                    pickupTime: '14:00 - 14:30'
+                },
+                availableTimeSlots: ['11:30 - 12:00', '13:00 - 13:30', '14:00 - 14:30', '15:00 - 15:30', '16:30 - 17:00'],
+
+                drinkOptions: {
+                    temps: ['冰 (少冰)', '冰 (正常冰)', '冰 (微冰)', '冰 (去冰)', '熱 (Hot)'],
+                    sweets: ['無糖 (無加糖)', '微糖 (3分)', '半糖 (5分)', '全糖 (10分)']
+                },
+                cakeOptions: {
+                    sizes: [{ name: '6 吋 (適合 4-6 人)', price: 880 }, { name: '8 吋 (適合 8-10 人)', price: 1280 }],
+                    candles: ['不需蠟燭', '單支浪漫蠟燭', '數字蠟燭']
+                },
+                modalForm: { size: '6 吋 (適合 4-6 人)', price: 880, candle: '不需蠟燭', candleNum: '', cardText: '', temp: '冰 (少冰)', sweetness: '無糖 (無加糖)', note: '', qty: 1 },
+                paymentMethods: [
+                    { id: 'linepay', name: 'LINE Pay', icon: 'smartphone' },
+                    { id: 'card', name: '信用卡感應', icon: 'credit-card' },
+                    { id: 'cash', name: '櫃檯現金', icon: 'banknote' }
+                ],
+                checkoutForm: { paymentMethod: 'LINE Pay', invoiceType: '紙本發票', carrierCode: '', taxId: '' },
+
+                // CC.html 統一分類結構
+                takeoutCategories: [
+                    { id: 'coffee', name: '手沖咖啡', icon: 'coffee' },
+                    { id: 'tea', name: '茶飲', icon: 'cup-soda' },
+                    { id: 'light-desserts', name: '輕食與甜點', icon: 'sandwich' },
+                    { id: 'whole-cake', name: '整塊蛋糕(需預定)', icon: 'cake' }
+                ],
+                dineInCategories: [
+                    { id: 'coffee', name: '手沖咖啡', icon: 'coffee' },
+                    { id: 'tea', name: '茶飲', icon: 'cup-soda' },
+                    { id: 'light-desserts', name: '輕食與甜點', icon: 'sandwich' },
+                    { id: 'dinein-brunch', name: '內用限定早午餐', icon: 'utensils' }
+                ],
+
+                // 完整套用 CC.html 菜單品項與圖片焦點
+                products: [
+                    { id: 1, category: 'coffee', modes: ['takeout', 'dine-in'], name: '手沖耶加雪菲 (日曬)', description: '展現豐富花香與水蜜桃甜香，水果酸甜調性平衡，現點現磨手沖萃取。', price: 160, isDrink: true, isWholeCake: false, isDineInOnly: false, image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80', imagePosition: 'center center' },
+                    { id: 2, category: 'coffee', modes: ['takeout', 'dine-in'], name: '莊園濃縮拿鐵', description: '選用中深烘焙精品豆，加入香醇鮮乳，口感綿密滑順、榛果焦香韻味悠長。', price: 150, isDrink: true, isWholeCake: false, isDineInOnly: false, image: 'https://images.pexels.com/photos/302899/pexels-photo-302899.jpeg?auto=compress&cs=tinysrgb&w=600', imagePosition: 'center 55%' },
+                    { id: 3, category: 'tea', modes: ['takeout', 'dine-in'], name: '日月潭台茶 18 號紅玉紅茶', description: '茶湯呈現亮紅琥珀色，天然肉桂與薄荷香氣，口感甘甜回甘不苦澀。', price: 150, isDrink: true, isWholeCake: false, isDineInOnly: false, image: 'https://images.pexels.com/photos/1417945/pexels-photo-1417945.jpeg?auto=compress&cs=tinysrgb&w=600', imagePosition: 'center center' },
+                    { id: 4, category: 'tea', modes: ['takeout', 'dine-in'], name: '靜岡濃抹茶歐蕾', description: '採用日本靜岡嚴選抹茶粉，搭配濃郁鮮奶，茶香苦甜回甘、口感豐富厚實。', price: 160, isDrink: true, isWholeCake: false, isDineInOnly: false, image: 'https://images.pexels.com/photos/28730007/pexels-photo-28730007.jpeg?auto=compress&cs=tinysrgb&w=600', imagePosition: 'center 52%' },
+                    { id: 5, category: 'light-desserts', modes: ['takeout', 'dine-in'], name: '酪梨燻雞巴馬森可頌', description: '現烤酥脆可頌夾入新鮮酪梨、煙燻雞肉與特調醬汁，份量充足清爽無負擔。', price: 190, isDrink: false, isWholeCake: false, isDineInOnly: false, image: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=600&q=80', imagePosition: 'center center' },
+                    { id: 6, category: 'light-desserts', modes: ['takeout', 'dine-in'], name: '焦糖布丁切片甜點', description: '日式手工苦甜焦糖，濃郁蛋香與滑順口感，搭配特調香草打發鮮奶油。', price: 130, isDrink: false, isWholeCake: false, isDineInOnly: false, image: 'https://images.unsplash.com/photo-1587314168485-3236d6710814?auto=format&fit=crop&w=600&q=80', imagePosition: 'center center' },
+                    { id: 9, category: 'dinein-brunch', modes: ['dine-in'], isDineInOnly: true, name: '慢煎法式吐司佐楓糖鮮奶油', description: '厚切布里歐浸泡香草蛋奶液慢煎至金黃焦香，搭配新鮮莓果、北海道鮮奶油與純楓糖漿。', price: 260, isDrink: false, isWholeCake: false, image: 'https://images.unsplash.com/photo-1484723091739-30a097e8f929?auto=format&fit=crop&w=600&q=80', imagePosition: 'center center' },
+                    { id: 10, category: 'dinein-brunch', modes: ['dine-in'], isDineInOnly: true, name: '松露野菇歐姆蛋早午餐盤', description: '滑嫩黑松露炒菇歐姆蛋，附酸種麵包、油封小番茄與綜合嫩葉生菜沙拉。', price: 290, isDrink: false, isWholeCake: false, image: 'https://jeremyfoodie.tw/wp-content/uploads/2024/10/20241020_122244-2.jpg', imagePosition: 'center center' },
+                    { id: 7, category: 'whole-cake', modes: ['takeout'], name: '法式經典草莓千層蛋糕', description: '選用大湖草莓與香草籽卡士達，多層酥脆手工派皮，香濃酸甜不膩口。含盤叉與蠟燭選項。', basePrice: 880, isDrink: false, isWholeCake: true, isDineInOnly: false, image: 'https://attach.setn.com/newsimages/2026/11/27/5805540-PH.jpg', imagePosition: 'center center' },
+                    { id: 8, category: 'whole-cake', modes: ['takeout'], name: '70% 濃黑巧克力戚風', description: '比利時深焦糖巧克力、榛果脆粒與苦甜可可鮮奶油，大人系濃郁苦甜風味。', basePrice: 850, isDrink: false, isWholeCake: true, isDineInOnly: false, image: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=600&q=80', imagePosition: 'center center' }
+                ],
+
+                staffLoggedIn: false,
+                staffAccount: { code: 'STAFF001', password: 'cafe1234' },
+                staffLoginCode: '',
+                staffLoginPassword: '',
+                staffLoginError: '',
+                allOrders: [],
+
+                reviews: [
+                    { id: 1, name: '林小姐', rating: 5, content: '海邊晴天娃娃造型超可愛，手沖耶加雪菲花香很迷人！' },
+                    { id: 2, name: '陳先生', rating: 5, content: '松露野菇歐姆蛋早午餐盤份量十足，坐沙發區看海很放鬆。' }
+                ],
+                reviewForm: { name: '', rating: 5, content: '' },
+                toast: { show: false, message: '' },
+
+                initApp() {
+                    this.$nextTick(() => {
+                        if (window.lucide) lucide.createIcons();
+                        Archipelago3DEngine.init(this);
+                    });
+                },
+
+                get totalSeatedHeadcount() { return this.seatedGuests.reduce((s, g) => s + g.partySize, 0); },
+                get emptyTableCount() { return Archipelago3DEngine.tablesConfig.length - this.seatedGuests.length; },
+                get matchingTablesForParty() {
+                    const occupiedIds = new Set(this.seatedGuests.map(g => g.tableId));
+                    return Archipelago3DEngine.tablesConfig.filter(t => !occupiedIds.has(t.id) && t.capacity === this.charForm.partySize);
+                },
+                get activeGuest() { return this.seatedGuests.find(g => g.id === this.activeGuestId) || null; },
+                get currentCategories() { return this.orderMode === 'dine-in' ? this.dineInCategories : this.takeoutCategories; },
+                get filteredProducts() { return this.products.filter(p => p.category === this.activeCategory && p.modes.includes(this.orderMode)); },
+                get currentActiveCart() {
+                    if (this.orderMode === 'takeout') return this.takeoutCart;
+                    if (!this.activeGuest) return [];
+                    if (!this.tableCarts[this.activeGuest.tableId]) this.tableCarts[this.activeGuest.tableId] = [];
+                    return this.tableCarts[this.activeGuest.tableId];
+                },
+                get currentCartTotalQty() { return this.currentActiveCart.reduce((s, i) => s + i.qty, 0); },
+                get currentCartTotal() { return this.currentActiveCart.reduce((s, i) => s + i.price * i.qty, 0); },
+                get cartHasDineInOnly() { return this.currentActiveCart.some(i => i.isDineInOnly); },
+                get cartHasWholeCake() { return this.currentActiveCart.some(i => i.isWholeCake); },
+                get isModeLocked() { return this.cartHasDineInOnly || this.cartHasWholeCake; },
+                get minPickupDate() {
+                    const d = new Date();
+                    d.setDate(d.getDate() + (this.cartHasWholeCake ? 3 : 0));
+                    return d.toISOString().split('T')[0];
+                },
+                get currentSubmittedOrders() {
+                    if (this.orderMode === 'takeout') return this.allOrders.filter(o => o.orderMode === 'takeout');
+                    if (!this.activeGuest) return [];
+                    return this.allOrders.filter(o => o.tableId === this.activeGuest.tableId);
+                },
+                get awaitingConfirmOrders() { return this.allOrders.filter(o => o.orderMode === 'dine-in' && o.status === 'awaiting_confirm'); },
+                get formattedTime() {
+                    const h = Math.floor(this.timeOfDay);
+                    const m = Math.round((this.timeOfDay - h) * 60);
+                    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+                },
+
+                showToast(msg) {
+                    this.toast.message = msg;
+                    this.toast.show = true;
+                    setTimeout(() => { this.toast.show = false; }, 2800);
+                },
+
+                toggleOrderMode() {
+                    if (this.orderMode === 'dine-in' && this.cartHasDineInOnly) {
+                        this.showToast('購物車含「內用限定」餐點，已鎖定為內用點餐！');
+                        return;
+                    }
+                    if (this.orderMode === 'takeout' && this.cartHasWholeCake) {
+                        this.showToast('購物車含「外帶預訂」餐點，已鎖定為外帶自取！');
+                        return;
+                    }
+                    this.orderMode = this.orderMode === 'dine-in' ? 'takeout' : 'dine-in';
+                    const validIds = this.currentCategories.map(c => c.id);
+                    if (!validIds.includes(this.activeCategory)) this.activeCategory = validIds[0];
+                    this.focusIsland(this.orderMode === 'dine-in' ? 'seating' : 'takeout');
+                    this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+                },
+
+                openCharacterCreator() {
+                    this.activeModal = 'character';
+                    this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+                },
+
+                randomizeOutfit() {
+                    this.charForm.outfitIndex = Math.floor(Math.random() * this.outfitStyles.length);
+                },
+
+                boardAndSeatGuest() {
+                    const avail = this.matchingTablesForParty;
+                    if (!this.charForm.name || avail.length === 0) return;
+                    const chosenTable = avail[Math.floor(Math.random() * avail.length)];
+                    const outfit = this.outfitStyles[this.charForm.outfitIndex];
+
+                    const guest = {
+                        id: 'guest-' + Date.now(),
+                        name: this.charForm.name,
+                        partySize: this.charForm.partySize,
+                        tableId: chosenTable.id,
+                        tableLabel: chosenTable.label,
+                        outfitColor: outfit.color,
+                        ribbonColor: outfit.ribbon
+                    };
+                    this.seatedGuests.push(guest);
+                    this.activeGuestId = guest.id;
+                    this.orderMode = 'dine-in';
+                    this.rightMenuOpen = true;
+                    this.rightMenuTab = 'browse';
+                    this.activeModal = null;
+                    this.charForm.name = '';
+
+                    Archipelago3DEngine.triggerFerryArrival();
+                    Archipelago3DEngine.spawnGuestGroupCharacters(guest);
+                    this.focusIsland('seating');
+                    this.showToast(`歡迎 ${guest.name}（${guest.partySize}人）登島！已自動安排至【${chosenTable.label}】`);
+                },
+
+                selectGuestAndOpenMenu(guestId) {
+                    this.activeGuestId = guestId;
+                    this.orderMode = 'dine-in';
+                    this.rightMenuOpen = true;
+                    this.rightMenuTab = 'browse';
+                },
+
+                handleTablePinClick(tableId) {
+                    const occ = this.seatedGuests.find(g => g.tableId === tableId);
+                    if (occ) {
+                        this.selectGuestAndOpenMenu(occ.id);
+                    } else {
+                        const tbl = Archipelago3DEngine.tablesConfig.find(t => t.id === tableId);
+                        if (tbl) this.charForm.partySize = tbl.capacity;
+                        this.openCharacterCreator();
+                    }
+                },
+
+                handleLandmarkClick(id) {
+                    this.focusIsland(id);
+                    if (id === 'reviews') { this.openReviewsModal(); return; }
+                    if (id === 'admin') { this.activeModal = this.staffLoggedIn ? 'admin' : 'adminLogin'; return; }
+                    if (id === 'cake') { this.orderMode = 'takeout'; this.activeCategory = 'whole-cake'; }
+                    if (id === 'brunch') { this.orderMode = 'dine-in'; this.activeCategory = 'dinein-brunch'; }
+                    if (id === 'coffee') this.activeCategory = 'coffee';
+                    if (id === 'tea') this.activeCategory = 'tea';
+                    if (id === 'desserts') this.activeCategory = 'light-desserts';
+                    this.rightMenuOpen = true;
+                    this.rightMenuTab = 'browse';
+                },
+
+                focusIsland(id) {
+                    const isl = Archipelago3DEngine.islandsConfig.find(i => i.id === id);
+                    if (isl) Archipelago3DEngine.flyTo(isl.pos, id === 'seating' ? 24 : 20);
+                },
+
+                openProductModal(item) {
+                    if (this.orderMode === 'dine-in' && !this.activeGuest) {
+                        this.showToast('內用點餐請先搭船登島安排桌位！');
+                        this.openCharacterCreator();
+                        return;
+                    }
+                    this.editingCartIndex = null;
+                    this.selectedProduct = item;
+                    this.modalForm = { size: '6 吋 (適合 4-6 人)', price: item.basePrice || item.price, candle: '不需蠟燭', candleNum: '', cardText: '', temp: '冰 (少冰)', sweetness: '無糖 (無加糖)', note: '', qty: 1 };
+                    this.activeModal = 'product';
+                },
+
+                editCartItem(idx) {
+                    const cItem = this.currentActiveCart[idx];
+                    if (!cItem) return;
+                    const prod = this.products.find(p => p.id === cItem.id);
+                    if (!prod) return;
+                    this.editingCartIndex = idx;
+                    this.selectedProduct = prod;
+                    this.modalForm = {
+                        size: cItem.options?.size || '6 吋 (適合 4-6 人)',
+                        price: cItem.price,
+                        candle: cItem.options?.candle || '不需蠟燭',
+                        candleNum: cItem.options?.candleNum || '',
+                        cardText: cItem.options?.cardText || '',
+                        temp: cItem.options?.temp || '冰 (少冰)',
+                        sweetness: cItem.options?.sweetness || '無糖 (無加糖)',
+                        note: cItem.options?.note || '',
+                        qty: cItem.qty
+                    };
+                    this.activeModal = 'product';
+                },
+
+                confirmAddProductToCart() {
+                    const p = this.selectedProduct;
+                    const unitPrice = p.isWholeCake ? Number(this.modalForm.price) : p.price;
+                    const entry = {
+                        id: p.id, name: p.name, price: unitPrice, qty: this.modalForm.qty,
+                        isDrink: !!p.isDrink, isWholeCake: !!p.isWholeCake, isDineInOnly: !!p.isDineInOnly,
+                        options: { ...this.modalForm }
+                    };
+                    if (entry.isDineInOnly) this.orderMode = 'dine-in';
+                    if (entry.isWholeCake) this.orderMode = 'takeout';
+
+                    if (this.editingCartIndex !== null) {
+                        const list = this.currentActiveCart;
+                        if (list[this.editingCartIndex]) {
+                            list[this.editingCartIndex] = entry;
+                        }
+                        if (this.orderMode === 'takeout') {
+                            this.takeoutForm.pickupDate = this.minPickupDate;
+                        }
+                        this.editingCartIndex = null;
+                        this.activeModal = null;
+                        this.rightMenuTab = 'cart';
+                        this.showToast(`已更新「${p.name}」購物車設定`);
+                        return;
+                    }
+
+                    if (this.orderMode === 'takeout') {
+                        this.takeoutCart.push(entry);
+                        this.takeoutForm.pickupDate = this.minPickupDate;
+                    } else if (this.activeGuest) {
+                        if (!this.tableCarts[this.activeGuest.tableId]) this.tableCarts[this.activeGuest.tableId] = [];
+                        this.tableCarts[this.activeGuest.tableId].push(entry);
+                    }
+                    this.activeModal = null;
+                    this.rightMenuTab = 'cart';
+                    this.showToast(`已將「${p.name}」加入購物車`);
+                },
+
+                updateCartQty(idx, delta) {
+                    const list = this.currentActiveCart;
+                    if (!list[idx]) return;
+                    list[idx].qty += delta;
+                    if (list[idx].qty <= 0) list.splice(idx, 1);
+                },
+
+                removeCartItem(idx) { this.currentActiveCart.splice(idx, 1); },
+
+                validateTakeoutDate() {
+                    if (this.takeoutForm.pickupDate < this.minPickupDate) {
+                        this.takeoutForm.pickupDate = this.minPickupDate;
+                        this.showToast('含整塊蛋糕需提前 3 天預訂！');
+                    }
+                },
+
+                openCheckoutModal() {
+                    if (this.currentActiveCart.length === 0) return;
+                    if (this.orderMode === 'dine-in' && !this.activeGuest) {
+                        this.showToast('內用結帳前請先搭船登島安排桌位！');
+                        this.openCharacterCreator();
+                        return;
+                    }
+                    if (this.orderMode === 'takeout' && (!this.takeoutForm.name || !/^09\d{8}$/.test(this.takeoutForm.phone))) {
+                        this.showToast('外帶結帳前請先填寫訂購人姓名與正確 10 碼手機號碼！');
+                        return;
+                    }
+                    this.activeModal = 'checkout';
+                    this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+                },
+
+                confirmCheckoutAndSubmit() {
+                    if (this.currentActiveCart.length === 0) return;
+                    const isDineIn = this.orderMode === 'dine-in';
+                    const orderNum = (isDineIn ? '#D' : '#A') + Math.floor(1000 + Math.random() * 9000);
+                    const newOrder = {
+                        orderNum,
+                        orderMode: this.orderMode,
+                        tableId: isDineIn ? this.activeGuest.tableId : null,
+                        targetLabel: isDineIn ? `${this.activeGuest.tableLabel} (${this.activeGuest.name})` : `外帶自取 (${this.takeoutForm.name})`,
+                        pickupInfo: isDineIn ? '' : `${this.takeoutForm.pickupDate} ${this.takeoutForm.pickupTime}`,
+                        paymentMethod: this.checkoutForm.paymentMethod,
+                        invoiceType: this.checkoutForm.invoiceType,
+                        status: 'pending',
+                        total: this.currentCartTotal,
+                        items: JSON.parse(JSON.stringify(this.currentActiveCart))
+                    };
+                    this.allOrders.unshift(newOrder);
+
+                    if (isDineIn) {
+                        this.tableCarts[this.activeGuest.tableId] = [];
+                        Archipelago3DEngine.show3DRoute('dine-in', this.activeGuest.tableId);
+                    } else {
+                        this.takeoutCart = [];
+                        Archipelago3DEngine.show3DRoute('takeout');
+                    }
+                    this.layers.routeVisible = true;
+                    this.activeModal = null;
+                    this.rightMenuTab = 'submitted';
+                    this.showToast(`已完成 ${this.checkoutForm.paymentMethod} 結帳！訂單 ${orderNum} 已送出`);
+                },
+
+                scanTakeoutQRComplete(orderNum) {
+                    const ord = this.allOrders.find(o => o.orderNum === orderNum);
+                    if (!ord) return;
+                    ord.status = 'completed';
+                    this.showToast(`📷 已掃描取餐 QR Code，外帶訂單 ${orderNum} 核銷完成！`);
+                },
+
+                renderMiniQR(seedStr) {
+                    let hash = 0;
+                    for (let i = 0; i < seedStr.length; i++) hash = ((hash << 5) - hash) + seedStr.charCodeAt(i);
+                    let rects = '';
+                    for (let r = 0; r < 5; r++) {
+                        for (let c = 0; c < 5; c++) {
+                            const isCorner = (r < 2 && c < 2) || (r < 2 && c > 2) || (r > 2 && c < 2);
+                            const bit = isCorner || (((hash >> ((r * 5 + c) % 16)) & 1) === 1);
+                            if (bit) rects += `<rect x="${c * 4}" y="${r * 4}" width="3.5" height="3.5" fill="#2A1C13"/>`;
+                        }
+                    }
+                    return `<svg viewBox="0 0 20 20" class="w-full h-full">${rects}</svg>`;
+                },
+
+                getStatusLabel(st) {
+                    return { pending: '待製作', awaiting_confirm: '待客人確認送達', completed: '已完成' }[st] || st;
+                },
+
+                loginStaff() {
+                    if (this.staffLoginCode === this.staffAccount.code && this.staffLoginPassword === this.staffAccount.password) {
+                        this.staffLoggedIn = true;
+                        this.activeModal = 'admin';
+                        this.showToast('店員登入成功！');
+                    } else {
+                        this.staffLoginError = '員工代碼或密碼錯誤';
+                    }
+                },
+
+                quickAdminLogin() {
+                    this.staffLoggedIn = true;
+                    this.staffLoginError = '';
+                    this.activeModal = 'admin';
+                    this.showToast('⚡ 已使用管理員權限快速登入！');
+                },
+
+                logoutStaff() {
+                    this.staffLoggedIn = false;
+                    this.activeModal = null;
+                    this.showToast('已登出店員中控室');
+                },
+
+                openStaffOrderQuickView() {
+                    this.activeModal = this.staffLoggedIn ? 'admin' : 'adminLogin';
+                },
+
+                dispatchOrderToGuest(orderNum) {
+                    const ord = this.allOrders.find(o => o.orderNum === orderNum);
+                    if (!ord) return;
+                    ord.status = 'awaiting_confirm';
+                    if (ord.tableId) Archipelago3DEngine.dispatchServerToTable(ord.tableId);
+                    this.showToast(`已送出 ${orderNum} 餐點並通知客人確認！`);
+                },
+
+                confirmOrderDelivered(orderNum) {
+                    const ord = this.allOrders.find(o => o.orderNum === orderNum);
+                    if (!ord) return;
+                    ord.status = 'completed';
+                    this.showToast(`感謝確認！訂單 ${orderNum} 已完成核銷`);
+                },
+
+                releaseGuestSeat(guestId) {
+                    const idx = this.seatedGuests.findIndex(g => g.id === guestId);
+                    if (idx === -1) return;
+                    const guest = this.seatedGuests[idx];
+                    // 清除該桌暫存購物車並釋出座位
+                    delete this.tableCarts[guest.tableId];
+                    this.seatedGuests.splice(idx, 1);
+                    if (this.activeGuestId === guestId) {
+                        this.activeGuestId = this.seatedGuests.length > 0 ? this.seatedGuests[0].id : null;
+                    }
+                    // 讓該桌晴天娃娃人物沿跨海棧橋走回碼頭搭船離開
+                    Archipelago3DEngine.departGuestGroupCharacters(guestId);
+                    this.showToast(`已讓出【${guest.tableLabel}】空位，${guest.name} 正前往碼頭搭船離開`);
+                },
+
+                openReviewsModal() {
+                    this.activeModal = 'reviews';
+                    this.focusIsland('reviews');
+                },
+
+                submitReview() {
+                    if (!this.reviewForm.name || !this.reviewForm.content) return;
+                    this.reviews.unshift({ id: Date.now(), ...this.reviewForm });
+                    this.reviewForm = { name: '', rating: 5, content: '' };
+                    Archipelago3DEngine.buildWishingTreeStars();
+                    this.showToast(`感謝評價！許願樹已點亮第 ${this.reviews.length} 顆星 ⭐`);
+                },
+
+                updateLighting() { Archipelago3DEngine.updateEnvironment(this.timeOfDay, this.weather); },
+                setWeather(w) { this.weather = w; this.updateLighting(); },
+                resetCameraOverview() { Archipelago3DEngine.resetOverview(); },
+                togglePairingsLayer() { this.layers.pairings = !this.layers.pairings; Archipelago3DEngine.setPairingLinesVisible(this.layers.pairings); },
+                toggleOrReplay3DRoute() { this.layers.routeVisible = !this.layers.routeVisible; Archipelago3DEngine.setRouteVisible(this.layers.routeVisible); }
+            };
+        }
+    </script>
+</body>
+</html>
