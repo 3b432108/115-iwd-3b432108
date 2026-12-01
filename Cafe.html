@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Sleep Café | 線上手機預訂與店員管理</title>
+    <title>Sleep Café | 線上手機預訂與內用點餐</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Alpine.js -->
@@ -67,41 +67,58 @@
         }
     </style>
 </head>
-<body x-data="cafeApp()" x-init="initApp()" class="min-h-screen pb-24 max-w-md md:max-w-5xl mx-auto bg-cream-100 shadow-2xl relative border-x border-cream-200 transition-all duration-300">
+<body x-data="cafeApp()" x-init="initApp()" :class="isModeLocked && currentTab === 'menu' ? 'pb-36' : 'pb-24'" class="min-h-screen max-w-md md:max-w-5xl mx-auto bg-cream-100 shadow-2xl relative border-x border-cream-200 transition-all duration-300">
 
     <!-- 頂部 Header -->
-    <header class="sticky top-0 z-30 bg-cream-50/90 backdrop-blur-md border-b border-cream-200 px-5 py-4 transition-all duration-200">
-        <div class="flex items-center justify-between max-w-5xl mx-auto">
-            <div class="flex items-center gap-3 cursor-pointer" @click="currentTab = 'menu'">
-                <div class="w-10 h-10 rounded-full bg-espresso-800 flex items-center justify-center text-cream-100 shadow-md">
+    <header class="sticky top-0 z-30 bg-cream-50/90 backdrop-blur-md border-b border-cream-200 px-4 md:px-5 py-3.5 transition-all duration-200">
+        <div class="flex items-center justify-between max-w-5xl mx-auto gap-2">
+            <div class="flex items-center gap-2.5 cursor-pointer flex-shrink-0" @click="currentTab = 'menu'">
+                <div class="w-9 h-9 md:w-10 md:h-10 rounded-full bg-espresso-800 flex items-center justify-center text-cream-100 shadow-md">
                     <i data-lucide="coffee" class="w-5 h-5"></i>
                 </div>
                 <div>
-                    <h1 class="font-serif font-bold text-lg text-espresso-900 leading-tight">Sleep Café</h1>
-                    <p class="text-xs text-espresso-600 flex items-center gap-1">
+                    <h1 class="font-serif font-bold text-base md:text-lg text-espresso-900 leading-tight">Sleep Café</h1>
+                    <p class="text-[11px] md:text-xs text-espresso-600 flex items-center gap-1">
                         <i data-lucide="map-pin" class="w-3 h-3 text-terracotta"></i> 臺中市坪林店
                     </p>
                 </div>
             </div>
             
-            <!-- 右上角按鈕：切換店員後台與歷史訂單 -->
-            <div class="flex items-center gap-2">
+            <!-- 右上角按鈕群：內用/外帶切換、店員後台、顧客評價、憑證 -->
+            <div class="flex items-center gap-1.5 md:gap-2 flex-wrap justify-end">
+                <!-- 單一按鈕切換「內用」與「外帶自取」（含內用限定 & 外帶預訂雙向防呆鎖定） -->
+                <button @click="toggleOrderMode()"
+                        :class="[
+                            orderMode === 'dine-in' ? 'bg-terracotta text-white ring-2 ring-terracotta/30' : 'bg-espresso-800 text-cream-50 hover:bg-espresso-900',
+                            isModeLocked ? 'cursor-not-allowed opacity-95' : 'active:scale-95'
+                        ]"
+                        class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 shadow-sm"
+                        :title="cartHasDineInOnly ? '購物車含內用限定餐點，已鎖定為內用點餐' : (cartHasWholeCake ? '購物車含外帶預訂餐點，已鎖定為外帶自取' : '點擊切換內用或外帶自取菜單')">
+                    <i :data-lucide="orderMode === 'dine-in' ? 'utensils' : 'shopping-bag'" class="w-3.5 h-3.5"></i>
+                    <span x-text="orderMode === 'dine-in' ? '內用點餐' : '外帶自取'"></span>
+                    <i x-show="!isModeLocked" data-lucide="repeat" class="w-3 h-3 opacity-75"></i>
+                    <i x-show="isModeLocked" data-lucide="lock" class="w-3 h-3 text-amber-300"></i>
+                </button>
+
                 <button @click="staffLoggedIn ? logoutStaff() : openAdminLogin(); $nextTick(() => lucide.createIcons());"
                         :class="staffLoggedIn ? 'bg-amber-600 text-white' : 'bg-cream-200 text-espresso-800 hover:bg-cream-300'"
                         class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm">
-                    <i data-lucide="user-cog" class="w-4 h-4"></i>
-                    <span x-text="staffLoggedIn ? '登出後台' : '店員後台'"></span>
+                    <i data-lucide="user-cog" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline" x-text="staffLoggedIn ? '登出後台' : '店員後台'"></span>
+                    <span class="sm:hidden" x-text="staffLoggedIn ? '登出' : '後台'"></span>
                 </button>
+
                 <button @click="currentTab = 'reviews'"
-                        :class="currentTab === 'reviews' ? 'bg-terracotta text-white' : 'bg-cream-200 text-espresso-800 hover:bg-cream-300'"
+                        :class="currentTab === 'reviews' ? 'bg-amber-600 text-white' : 'bg-cream-200 text-espresso-800 hover:bg-cream-300'"
                         class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition shadow-sm">
-                    顧客評價
+                    評價
                 </button>
+
                 <button @click="viewOrderReceipt && currentTab !== 'receipt' ? currentTab = 'receipt' : null" 
                         x-show="viewOrderReceipt" 
-                        class="relative p-2 rounded-full bg-cream-200 text-espresso-800 hover:bg-cream-300 transition">
-                    <i data-lucide="receipt" class="w-5 h-5"></i>
-                    <span class="absolute -top-1 -right-1 w-3 h-3 bg-terracotta rounded-full border-2 border-white"></span>
+                        class="relative p-1.5 rounded-full bg-cream-200 text-espresso-800 hover:bg-cream-300 transition">
+                    <i data-lucide="receipt" class="w-4 h-4"></i>
+                    <span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-terracotta rounded-full border-2 border-white"></span>
                 </button>
             </div>
         </div>
@@ -113,20 +130,31 @@
         <!-- ==================== 頁面 1: 菜單瀏覽頁 ==================== -->
         <div x-show="currentTab === 'menu'" class="space-y-6">
             
-            <!-- 公告 Banner -->
-            <div class="bg-gradient-to-r from-espresso-800 to-espresso-600 text-cream-50 p-4 md:p-6 rounded-2xl shadow-lg relative overflow-hidden">
-                <div class="relative z-10">
-                    <span class="bg-terracotta/90 text-white text-[10px] md:text-xs font-bold px-2.5 py-1 rounded-full uppercase tracking-wider mb-2 inline-block">預訂溫馨提醒</span>
-                    <h2 class="font-serif font-bold text-base md:text-xl mb-1">整塊蛋糕需提前 3 天預訂</h2>
-                    <p class="text-xs md:text-sm text-cream-200 opacity-90 leading-relaxed">現場當日僅提供切片甜點與現做輕食，整塊蛋糕每日限量手工新鮮現做。</p>
+            <!-- 公告 Banner 容器（包裹在同一個 div 內，確保內用與外帶與上方店名 Header 的間距完全一致） -->
+            <div>
+                <div x-show="orderMode === 'takeout'" class="bg-gradient-to-r from-espresso-800 to-espresso-600 text-cream-50 p-4 md:p-6 rounded-2xl shadow-lg relative overflow-hidden">
+                    <div class="relative z-10">
+                        <span class="bg-terracotta/90 text-white text-[10px] md:text-xs font-bold px-2.5 py-1 rounded-full uppercase tracking-wider mb-2 inline-block">外帶預訂提醒</span>
+                        <h2 class="font-serif font-bold text-base md:text-xl mb-1">整塊蛋糕需提前 3 天預訂</h2>
+                        <p class="text-xs md:text-sm text-cream-200 opacity-90 leading-relaxed">現場當日僅提供切片甜點與現做輕食，整塊蛋糕每日限量手工新鮮現做。</p>
+                    </div>
+                    <i data-lucide="cake" class="absolute -right-4 -bottom-4 w-28 md:w-36 h-28 md:h-36 text-white/10 rotate-12"></i>
                 </div>
-                <i data-lucide="cake" class="absolute -right-4 -bottom-4 w-28 md:w-36 h-28 md:h-36 text-white/10 rotate-12"></i>
+
+                <div x-show="orderMode === 'dine-in'" class="bg-gradient-to-r from-terracotta to-amber-600 text-cream-50 p-4 md:p-6 rounded-2xl shadow-lg relative overflow-hidden">
+                    <div class="relative z-10">
+                        <span class="bg-espresso-900/80 text-cream-50 text-[10px] md:text-xs font-bold px-2.5 py-1 rounded-full uppercase tracking-wider mb-2 inline-block">內用專屬菜單</span>
+                        <h2 class="font-serif font-bold text-base md:text-xl mb-1">歡迎光臨 Sleep Café 內用空間</h2>
+                        <p class="text-xs md:text-sm text-cream-100 opacity-95 leading-relaxed">內用每人低消一杯飲品，提供免費 Wi-Fi 與插座；結帳時請填寫您的桌號，餐點將由專人為您送上。</p>
+                    </div>
+                    <i data-lucide="utensils" class="absolute -right-4 -bottom-4 w-28 md:w-36 h-28 md:h-36 text-white/10 rotate-12"></i>
+                </div>
             </div>
 
-            <!-- 分類頁籤 Navigation -->
+            <!-- 分類頁籤 Navigation（前 3 項統一名稱與順序，第 4 項為模式專屬並置於最後） -->
             <nav class="flex space-x-2 border-b border-cream-200 pb-2 overflow-x-auto hide-scrollbar">
-                <template x-for="cat in categories" :key="cat.id">
-                    <button @click="activeCategory = cat.id"
+                <template x-for="cat in currentCategories" :key="cat.id">
+                    <button @click="activeCategory = cat.id; $nextTick(() => lucide.createIcons());"
                             :class="activeCategory === cat.id ? 'bg-espresso-800 text-cream-50 shadow-md scale-105' : 'bg-cream-200/70 text-espresso-600 hover:bg-cream-200'"
                             class="px-4 py-2.5 rounded-xl text-xs md:text-sm font-semibold whitespace-nowrap transition-all duration-200 flex items-center gap-1.5">
                         <i :data-lucide="cat.icon" class="w-3.5 h-3.5 md:w-4 md:h-4"></i>
@@ -141,10 +169,14 @@
                     <div @click="openProductModal(item)" 
                          class="bg-white rounded-2xl shadow-sm border border-cream-200/80 overflow-hidden hover:shadow-md transition cursor-pointer flex flex-col justify-between group">
                         
-                        <!-- 照片在上方 -->
+                        <!-- 照片在上方（支援自訂焦點位置確保飲料整體置中） -->
                         <div class="relative w-full h-48 bg-cream-100 overflow-hidden">
-                            <img :src="item.image" :alt="item.name" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
-                            <span x-show="item.isWholeCake" class="absolute top-2.5 right-2.5 bg-amber-500/90 backdrop-blur-xs text-white text-[10px] font-bold px-2.5 py-1 rounded-md shadow-sm">需預訂</span>
+                            <img :src="item.image" :alt="item.name" loading="lazy"
+                                 :style="'object-position: ' + (item.imagePosition || 'center center')"
+                                 @error="$event.target.src = 'https://images.pexels.com/photos/302899/pexels-photo-302899.jpeg?auto=compress&cs=tinysrgb&w=600'"
+                                 class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                            <span x-show="item.isWholeCake" class="absolute top-2.5 right-2.5 bg-amber-500/95 backdrop-blur-xs text-white text-[10px] font-bold px-2.5 py-1 rounded-md shadow-sm">外帶預訂</span>
+                            <span x-show="item.isDineInOnly" class="absolute top-2.5 right-2.5 bg-terracotta/95 backdrop-blur-xs text-white text-[10px] font-bold px-2.5 py-1 rounded-md shadow-sm">僅限內用</span>
                         </div>
 
                         <!-- 名稱、簡介、起價與按鈕在圖片下方 -->
@@ -157,9 +189,9 @@
                             
                             <div class="pt-3 border-t border-cream-100 flex items-center justify-between mt-auto">
                                 <div>
-                                    <span class="text-[10px] text-espresso-600 block">起價</span>
+                                    <span class="text-[10px] text-espresso-600 block" x-text="item.isWholeCake ? '起價' : '售價'"></span>
                                     <span class="font-bold text-espresso-900 text-sm">
-                                        NT$ <span x-text="item.isWholeCake ? item.basePrice : item.price"></span> <span class="text-xs font-normal text-espresso-600">起</span>
+                                        NT$ <span x-text="item.isWholeCake ? item.basePrice : item.price"></span> <span x-show="item.isWholeCake" class="text-xs font-normal text-espresso-600">起</span>
                                     </span>
                                 </div>
                                 
@@ -185,11 +217,78 @@
                     <i data-lucide="arrow-left" class="w-4 h-4"></i>
                     <span>回上一頁 (返回菜單)</span>
                 </button>
-                <h2 class="font-serif font-bold text-base md:text-lg text-espresso-900">確認預訂內容與取貨細節</h2>
+                <div class="text-right">
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                          :class="orderMode === 'dine-in' ? 'bg-terracotta text-white' : 'bg-espresso-800 text-cream-50'"
+                          x-text="orderMode === 'dine-in' ? '內用點餐' : '外帶自取'"></span>
+                    <h2 class="font-serif font-bold text-base md:text-lg text-espresso-900 mt-0.5">確認訂單內容與細節</h2>
+                </div>
             </div>
 
-            <!-- 取貨時間選擇區 (核心防呆) -->
-            <div class="bg-white rounded-2xl p-4 shadow-sm border border-cream-200 space-y-4">
+            <!-- 內用限定防呆提醒橫幅（結帳頁頂部提醒） -->
+            <div x-show="cartHasDineInOnly" class="bg-amber-50 border border-amber-400/70 rounded-2xl p-4 flex items-start gap-3 shadow-xs">
+                <div class="w-8 h-8 rounded-full bg-amber-500/20 text-amber-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <i data-lucide="utensils" class="w-4 h-4"></i>
+                </div>
+                <div class="space-y-1 text-xs">
+                    <p class="font-bold text-amber-950">內用限定餐點提醒（不可外帶）</p>
+                    <p class="text-amber-900 leading-relaxed">
+                        您的訂單包含內用限定品項（<span class="font-bold underline" x-text="dineInOnlyItemNames"></span>），為確保最佳風味與擺盤品質，<span class="font-bold text-terracotta">本筆訂單僅供店內享用，恕無法變更為外帶自取</span>。
+                    </p>
+                </div>
+            </div>
+
+            <!-- 外帶預訂防呆提醒橫幅（結帳頁頂部提醒） -->
+            <div x-show="cartHasWholeCake" class="bg-amber-50 border border-amber-400/70 rounded-2xl p-4 flex items-start gap-3 shadow-xs">
+                <div class="w-8 h-8 rounded-full bg-amber-500/20 text-amber-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <i data-lucide="cake" class="w-4 h-4"></i>
+                </div>
+                <div class="space-y-1 text-xs">
+                    <p class="font-bold text-amber-950">外帶預訂餐點提醒（不可改為內用）</p>
+                    <p class="text-amber-900 leading-relaxed">
+                        您的訂單包含外帶預訂品項（<span class="font-bold underline" x-text="wholeCakeItemNames"></span>），需提前 3 天手工製作，<span class="font-bold text-terracotta">本筆訂單僅供外帶自取，恕無法變更為現場內用</span>。
+                    </p>
+                </div>
+            </div>
+
+            <!-- 內用桌號資訊區 (僅內用模式顯示) -->
+            <div x-show="orderMode === 'dine-in'" class="bg-white rounded-2xl p-4 shadow-sm border border-cream-200 space-y-4">
+                <div class="flex items-center gap-2 border-b border-cream-100 pb-3">
+                    <i data-lucide="utensils" class="w-5 h-5 text-terracotta"></i>
+                    <div>
+                        <h3 class="font-bold text-sm text-espresso-900">內用座位資訊</h3>
+                        <p class="text-[11px] text-espresso-600">請輸入您目前入座的桌號，餐點完成後將為您送上</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-espresso-800 mb-1">桌號 <span class="text-red-500">*</span></label>
+                        <select x-model="orderForm.tableNumber" 
+                                class="w-full bg-cream-50 border border-cream-300 rounded-xl px-3.5 py-2.5 text-xs text-espresso-900 focus:outline-none focus:ring-2 focus:ring-espresso-600">
+                            <option value="" disabled>請選擇桌號</option>
+                            <template x-for="tbl in tableNumbers" :key="tbl">
+                                <option :value="tbl" x-text="tbl"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-espresso-800 mb-1">用餐人數 <span class="text-red-500">*</span></label>
+                        <select x-model="orderForm.guestCount" 
+                                class="w-full bg-cream-50 border border-cream-300 rounded-xl px-3.5 py-2.5 text-xs text-espresso-900 focus:outline-none focus:ring-2 focus:ring-espresso-600">
+                            <option value="1 位">1 位</option>
+                            <option value="2 位">2 位</option>
+                            <option value="3 位">3 位</option>
+                            <option value="4 位">4 位</option>
+                            <option value="5 位以上">5 位以上</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 取貨時間選擇區 (僅外帶自取模式顯示) -->
+            <div x-show="orderMode === 'takeout'" class="bg-white rounded-2xl p-4 shadow-sm border border-cream-200 space-y-4">
                 <div class="flex items-center gap-2 border-b border-cream-100 pb-3">
                     <i data-lucide="clock" class="w-5 h-5 text-terracotta"></i>
                     <div>
@@ -229,18 +328,21 @@
             <div class="bg-white rounded-2xl p-4 shadow-sm border border-cream-200 space-y-4">
                 <div class="flex items-center gap-2 border-b border-cream-100 pb-3">
                     <i data-lucide="user" class="w-5 h-5 text-terracotta"></i>
-                    <h3 class="font-bold text-sm text-espresso-900">訂購人聯絡資訊</h3>
+                    <h3 class="font-bold text-sm text-espresso-900" x-text="orderMode === 'dine-in' ? '點餐人聯絡資訊' : '訂購人聯絡資訊'"></h3>
                 </div>
 
                 <div class="space-y-3">
                     <div>
-                        <label class="block text-xs font-semibold text-espresso-800 mb-1">訂購人姓名 <span class="text-red-500">*</span></label>
+                        <label class="block text-xs font-semibold text-espresso-800 mb-1">姓名 / 稱呼 <span class="text-red-500">*</span></label>
                         <input type="text" x-model="orderForm.name" placeholder="請輸入姓名 (如：林先生/小姐)" 
                                class="w-full bg-cream-50 border border-cream-300 rounded-xl px-3.5 py-2.5 text-xs text-espresso-900 focus:outline-none focus:ring-2 focus:ring-espresso-600">
                     </div>
 
                     <div>
-                        <label class="block text-xs font-semibold text-espresso-800 mb-1">行動電話 (簡訊/取貨通知) <span class="text-red-500">*</span></label>
+                        <label class="block text-xs font-semibold text-espresso-800 mb-1">
+                            行動電話 <span x-show="orderMode === 'takeout'" class="text-red-500">*</span>
+                            <span x-show="orderMode === 'dine-in'" class="text-espresso-500 font-normal">(內用選填)</span>
+                        </label>
                         <input type="tel" x-model="orderForm.phone" placeholder="0912345678" maxlength="10"
                                class="w-full bg-cream-50 border border-cream-300 rounded-xl px-3.5 py-2.5 text-xs text-espresso-900 focus:outline-none focus:ring-2 focus:ring-espresso-600">
                         <p x-show="orderForm.phone && !isPhoneValid" class="text-[10px] text-red-500 mt-1">請輸入正確的 10 位數台灣手機號碼</p>
@@ -280,7 +382,7 @@
                            :class="orderForm.paymentMethod === 'store' ? 'border-espresso-800 bg-cream-100 text-espresso-900 font-bold' : 'border-cream-200 text-espresso-600'">
                         <input type="radio" x-model="orderForm.paymentMethod" value="store" class="hidden">
                         <i data-lucide="store" class="w-5 h-5 text-espresso-800"></i>
-                        <span class="text-[11px]">現場付款</span>
+                        <span class="text-[11px]" x-text="orderMode === 'dine-in' ? '櫃台結帳' : '現場付款'"></span>
                     </label>
                 </div>
             </div>
@@ -302,9 +404,13 @@
                     <template x-for="(cartItem, index) in cart" :key="index">
                         <div class="py-3 space-y-2">
                             <!-- 餐點標題與修改/刪除操作按鈕 -->
-                            <div class="flex justify-between items-start">
-                                <p class="font-bold text-espresso-900 text-xs" x-text="cartItem.name"></p>
-                                <div class="flex items-center gap-1.5">
+                            <div class="flex justify-between items-start gap-2">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <p class="font-bold text-espresso-900 text-xs" x-text="cartItem.name"></p>
+                                    <span x-show="cartItem.isDineInOnly" class="bg-terracotta/15 text-terracotta text-[10px] font-bold px-1.5 py-0.5 rounded">僅限內用</span>
+                                    <span x-show="cartItem.isWholeCake" class="bg-amber-500/15 text-amber-800 text-[10px] font-bold px-1.5 py-0.5 rounded">外帶預訂</span>
+                                </div>
+                                <div class="flex items-center gap-1.5 flex-shrink-0">
                                     <!-- 修改按鈕 -->
                                     <button @click="editCartItem(index)" class="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg text-[11px] font-bold flex items-center gap-1 border border-amber-200/60 transition">
                                         <i data-lucide="pencil" class="w-3 h-3"></i>
@@ -352,7 +458,7 @@
                 <div x-show="cart.length === 0" class="text-center py-6 text-espresso-600 text-xs">
                     <p class="mb-2">您的購物車目前是空的</p>
                     <button @click="currentTab = 'menu'" class="px-4 py-2 bg-espresso-800 text-cream-50 rounded-xl font-bold text-xs">
-                        Go To Menu / 前往選購
+                        前往選購餐點
                     </button>
                 </div>
 
@@ -362,14 +468,24 @@
                 </div>
             </div>
 
-            <!-- 送出訂單按鈕 -->
-            <button @click="submitOrder" 
-                    :disabled="!isFormValid"
-                    :class="isFormValid ? 'bg-espresso-800 hover:bg-espresso-900 text-cream-50 shadow-lg' : 'bg-gray-300 text-gray-500 cursor-not-allowed'"
-                    class="w-full py-3.5 rounded-xl font-bold text-sm transition flex items-center justify-center gap-2">
-                <i data-lucide="check-circle" class="w-4 h-4"></i>
-                <span>送出預訂單並產生取貨單</span>
-            </button>
+            <!-- 送出訂單按鈕（含最後結帳前確認防呆） -->
+            <div class="space-y-2">
+                <p x-show="cartHasDineInOnly" class="text-center text-[11px] font-semibold text-terracotta flex items-center justify-center gap-1">
+                    <i data-lucide="info" class="w-3.5 h-3.5"></i>
+                    <span>內用限定品項僅供店內用餐，送出後無法轉為外帶</span>
+                </p>
+                <p x-show="cartHasWholeCake" class="text-center text-[11px] font-semibold text-amber-800 flex items-center justify-center gap-1">
+                    <i data-lucide="info" class="w-3.5 h-3.5"></i>
+                    <span>外帶預訂品項僅供外帶自取，送出後無法轉為內用</span>
+                </p>
+                <button @click="handleCheckoutClick" 
+                        :disabled="!isFormValid || cart.length === 0"
+                        :class="isFormValid && cart.length > 0 ? 'bg-espresso-800 hover:bg-espresso-900 text-cream-50 shadow-lg' : 'bg-gray-300 text-gray-500 cursor-not-allowed'"
+                        class="w-full py-3.5 rounded-xl font-bold text-sm transition flex items-center justify-center gap-2">
+                    <i data-lucide="check-circle" class="w-4 h-4"></i>
+                    <span x-text="orderMode === 'dine-in' ? '送出內用點餐單' : '送出預訂單並產生取貨單'"></span>
+                </button>
+            </div>
         </div>
 
         <!-- ==================== 頁面 3: 完成訂單憑證頁 (Receipt Card) ==================== -->
@@ -378,15 +494,17 @@
                 <div class="w-12 h-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-2">
                     <i data-lucide="check" class="w-6 h-6"></i>
                 </div>
-                <h2 class="font-serif font-bold text-xl text-espresso-900">預訂成功！店員已收到通知</h2>
-                <p class="text-xs text-espresso-600">請於指定取貨時間出示此畫面給店家核銷</p>
+                <h2 class="font-serif font-bold text-xl text-espresso-900" x-text="completedOrder.orderMode === 'dine-in' ? '點餐成功！廚房已開始製作' : '預訂成功！店員已收到通知'"></h2>
+                <p class="text-xs text-espresso-600" x-text="completedOrder.orderMode === 'dine-in' ? '餐點完成後將為您送至指定桌位' : '請於指定取貨時間出示此畫面給店家核銷'"></p>
             </div>
 
             <div class="bg-white rounded-3xl p-5 shadow-xl border border-cream-300 relative overflow-hidden space-y-4">
                 <div class="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-espresso-800 via-amber-600 to-terracotta"></div>
                 
                 <div class="text-center pb-4 border-b border-dashed border-cream-300">
-                    <span class="text-[11px] font-bold text-espresso-600 uppercase tracking-widest">取貨號碼</span>
+                    <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-bold mb-1"
+                          :class="completedOrder.orderMode === 'dine-in' ? 'bg-terracotta/15 text-terracotta' : 'bg-espresso-800/10 text-espresso-800'"
+                          x-text="completedOrder.orderMode === 'dine-in' ? '內用點餐單' : '外帶自取單'"></span>
                     <div class="text-3xl font-extrabold text-espresso-900 my-1 tracking-wider" x-text="completedOrder.orderNum"></div>
                     
                     <div class="w-32 h-32 mx-auto my-2.5 bg-cream-50 p-2 border border-cream-200 rounded-2xl flex items-center justify-center shadow-inner">
@@ -397,16 +515,20 @@
 
                 <div class="bg-cream-100/70 p-3 rounded-xl space-y-1.5 text-xs">
                     <div class="flex justify-between">
-                        <span class="text-espresso-600">預訂人：</span>
-                        <span class="font-bold text-espresso-900" x-text="completedOrder.name + ' (' + completedOrder.phone + ')'"></span>
+                        <span class="text-espresso-600">用餐方式：</span>
+                        <span class="font-bold text-espresso-900" x-text="completedOrder.orderMode === 'dine-in' ? '內用 (' + completedOrder.tableNumber + ' / ' + completedOrder.guestCount + ')' : '外帶自取'"></span>
                     </div>
                     <div class="flex justify-between">
+                        <span class="text-espresso-600">點餐人：</span>
+                        <span class="font-bold text-espresso-900" x-text="completedOrder.name + (completedOrder.phone ? ' (' + completedOrder.phone + ')' : '')"></span>
+                    </div>
+                    <div x-show="completedOrder.orderMode === 'takeout'" class="flex justify-between">
                         <span class="text-espresso-600">預計取貨時間：</span>
                         <span class="font-bold text-terracotta" x-text="completedOrder.pickupDate + ' ' + completedOrder.pickupTime"></span>
                     </div>
                     <div class="flex justify-between">
                         <span class="text-espresso-600">付款狀態：</span>
-                        <span class="font-bold text-green-700" x-text="completedOrder.paymentMethod === 'store' ? '現場付款' : '已線上完成付款'"></span>
+                        <span class="font-bold text-green-700" x-text="completedOrder.paymentMethod === 'store' ? (completedOrder.orderMode === 'dine-in' ? '櫃台結帳' : '現場付款') : '已線上完成付款'"></span>
                     </div>
                 </div>
 
@@ -447,10 +569,10 @@
             <div class="space-y-2">
                 <button @click="copyOrderSummary" class="w-full py-3 rounded-xl bg-cream-200 hover:bg-cream-300 text-espresso-800 text-xs font-bold transition flex items-center justify-center gap-2">
                     <i data-lucide="copy" class="w-4 h-4"></i>
-                    <span>複製訂單內容 (發送給官方 LINE 客服)</span>
+                    <span>複製訂單內容</span>
                 </button>
                 <button @click="resetApp" class="w-full py-3 rounded-xl bg-espresso-800 text-cream-50 text-xs font-bold hover:bg-espresso-900 transition">
-                    回到首頁 / 繼續預訂
+                    回到首頁 / 繼續點餐
                 </button>
             </div>
         </div>
@@ -482,7 +604,7 @@
                     <p x-show="staffLoginError" x-text="staffLoginError" class="text-xs text-red-600" role="alert"></p>
                     <button type="submit" class="w-full rounded-xl bg-espresso-800 hover:bg-espresso-900 text-cream-50 py-3 font-bold text-sm transition">登入店員後台</button>
                     <button type="button" @click="currentTab = 'menu'" class="w-full rounded-xl bg-cream-200 hover:bg-cream-300 text-espresso-800 py-3 font-bold text-sm transition">返回顧客菜單</button>
-                    <p class="text-[11px] text-espresso-500 text-center">測試帳號：STAFF001　測試密碼：cafe1234</p>
+                    <p class="text-[11px] text-espresso-500 text-center">測試帳號：STAFF001 測試密碼：cafe1234</p>
                 </form>
             </div>
         </section>
@@ -495,7 +617,7 @@
                 <div class="flex items-center justify-between">
                     <div class="flex items-center gap-2">
                         <i data-lucide="clipboard-list" class="w-5 h-5 text-amber-400"></i>
-                        <h2 class="font-bold text-base">店員預訂管理中心</h2>
+                        <h2 class="font-bold text-base">店員訂單管理中心</h2>
                     </div>
                     <button @click="logoutStaff()" class="bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[10px] font-bold px-3 py-1.5 rounded-full border border-amber-500/30 transition">店員已登入・登出</button>
                 </div>
@@ -503,7 +625,7 @@
                 <!-- 統計數據卡片 -->
                 <div class="grid grid-cols-3 gap-2 pt-1">
                     <div class="bg-espresso-800/80 p-2.5 rounded-xl border border-cream-200/10 text-center">
-                        <p class="text-[10px] text-cream-300">總預訂單</p>
+                        <p class="text-[10px] text-cream-300">總訂單數</p>
                         <p class="text-base font-extrabold text-amber-400" x-text="allOrders.length"></p>
                     </div>
                     <div class="bg-espresso-800/80 p-2.5 rounded-xl border border-cream-200/10 text-center">
@@ -511,7 +633,7 @@
                         <p class="text-base font-extrabold text-terracotta" x-text="allOrders.filter(o => o.status === 'pending').length"></p>
                     </div>
                     <div class="bg-espresso-800/80 p-2.5 rounded-xl border border-cream-200/10 text-center">
-                        <p class="text-[10px] text-cream-300">待顧客取貨</p>
+                        <p class="text-[10px] text-cream-300">待取餐/送餐</p>
                         <p class="text-base font-extrabold text-green-400" x-text="allOrders.filter(o => o.status === 'ready').length"></p>
                     </div>
                 </div>
@@ -522,7 +644,7 @@
                 <!-- 搜尋框 -->
                 <div class="relative">
                     <i data-lucide="search" class="w-4 h-4 text-espresso-600 absolute left-3 top-3"></i>
-                    <input type="text" x-model="adminSearch" placeholder="搜尋訂單號碼、姓名或手機..." 
+                    <input type="text" x-model="adminSearch" placeholder="搜尋訂單號碼、桌號、姓名或手機..." 
                            class="w-full bg-white border border-cream-300 rounded-xl pl-9 pr-3 py-2 text-xs text-espresso-900 focus:outline-none focus:ring-2 focus:ring-espresso-800">
                 </div>
 
@@ -536,10 +658,10 @@
                             class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap">待製作</button>
                     <button @click="adminFilter = 'ready'" 
                             :class="adminFilter === 'ready' ? 'bg-amber-600 text-white' : 'bg-cream-200/70 text-espresso-600'"
-                            class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap">待取貨</button>
+                            class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap">待取餐/送餐</button>
                     <button @click="adminFilter = 'completed'" 
                             :class="adminFilter === 'completed' ? 'bg-green-700 text-white' : 'bg-cream-200/70 text-espresso-600'"
-                            class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap">已核銷取貨</button>
+                            class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap">已完成</button>
                 </div>
             </div>
 
@@ -547,10 +669,13 @@
             <div class="space-y-3">
                 <template x-for="order in filteredAdminOrders" :key="order.orderNum">
                     <div class="bg-white rounded-2xl p-4 shadow-sm border border-cream-200 space-y-3 relative">
-                        <!-- 單號與狀態 Badge -->
+                        <!-- 單號、內用/外帶標籤與狀態 Badge -->
                         <div class="flex justify-between items-center border-b border-cream-100 pb-2">
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="font-extrabold text-sm text-espresso-900" x-text="order.orderNum"></span>
+                                <span class="text-[10px] px-2 py-0.5 rounded-md font-bold"
+                                      :class="order.orderMode === 'dine-in' ? 'bg-terracotta text-white' : 'bg-espresso-800 text-cream-50'"
+                                      x-text="order.orderMode === 'dine-in' ? '內用 • ' + order.tableNumber : '外帶自取'"></span>
                                 <span class="text-[10px] px-2 py-0.5 rounded-md font-bold"
                                       :class="{
                                           'bg-amber-100 text-amber-800': order.status === 'pending',
@@ -562,13 +687,17 @@
                             <span class="text-xs font-bold text-terracotta" x-text="'NT$ ' + order.total"></span>
                         </div>
 
-                        <!-- 訂購人與取貨關鍵資訊 -->
+                        <!-- 訂購人與取貨/桌號關鍵資訊 -->
                         <div class="text-xs space-y-1 bg-cream-50 p-2.5 rounded-xl border border-cream-200/60">
                             <div class="flex justify-between">
                                 <span class="text-espresso-600">顧客姓名：</span>
-                                <span class="font-bold text-espresso-900" x-text="order.name + ' (' + order.phone + ')'"></span>
+                                <span class="font-bold text-espresso-900" x-text="order.name + (order.phone ? ' (' + order.phone + ')' : '')"></span>
                             </div>
-                            <div class="flex justify-between">
+                            <div x-show="order.orderMode === 'dine-in'" class="flex justify-between">
+                                <span class="text-espresso-600">內用桌號 / 人數：</span>
+                                <span class="font-bold text-terracotta" x-text="order.tableNumber + ' (' + (order.guestCount || '1 位') + ')'"></span>
+                            </div>
+                            <div x-show="order.orderMode !== 'dine-in'" class="flex justify-between">
                                 <span class="text-espresso-600">取貨時間：</span>
                                 <span class="font-bold text-terracotta" x-text="order.pickupDate + ' ' + order.pickupTime"></span>
                             </div>
@@ -612,14 +741,14 @@
                                     @click="updateOrderStatus(order.orderNum, 'ready')"
                                     class="flex-1 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1">
                                 <i data-lucide="box" class="w-3.5 h-3.5"></i>
-                                <span>完成製作，通知取貨</span>
+                                <span x-text="order.orderMode === 'dine-in' ? '完成製作，準備送餐' : '完成製作，通知取貨'"></span>
                             </button>
 
                             <button x-show="order.status === 'ready'" 
                                     @click="updateOrderStatus(order.orderNum, 'completed')"
                                     class="flex-1 py-2 bg-green-700 hover:bg-green-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1">
                                 <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
-                                <span>顧客已來店核銷取貨</span>
+                                <span x-text="order.orderMode === 'dine-in' ? '已送達桌邊並完成' : '顧客已來店核銷取貨'"></span>
                             </button>
 
                             <button x-show="order.status === 'completed'" 
@@ -633,7 +762,7 @@
 
                 <div x-show="filteredAdminOrders.length === 0" class="text-center py-8 text-espresso-600 text-xs">
                     <i data-lucide="inbox" class="w-8 h-8 mx-auto mb-2 opacity-40"></i>
-                    <p>目前沒有符合此篩選條件的預訂單</p>
+                    <p>目前沒有符合此篩選條件的訂單</p>
                 </div>
             </div>
         </div>
@@ -644,12 +773,28 @@
                 <!-- 彈窗標題與簡介 -->
                 <div class="flex justify-between items-start border-b border-cream-200 pb-3">
                     <div>
-                        <h3 class="font-bold text-base text-espresso-900" x-text="selectedProduct?.name"></h3>
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-bold text-base text-espresso-900" x-text="selectedProduct?.name"></h3>
+                            <span x-show="selectedProduct?.isDineInOnly" class="bg-terracotta text-white text-[10px] font-bold px-2 py-0.5 rounded-md">僅限內用</span>
+                            <span x-show="selectedProduct?.isWholeCake" class="bg-amber-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">外帶預訂</span>
+                        </div>
                         <p class="text-xs text-espresso-600 mt-1 leading-relaxed" x-text="selectedProduct?.description"></p>
                     </div>
                     <button @click="showModal = false" class="p-1.5 rounded-full text-espresso-600 hover:bg-cream-100 transition flex-shrink-0">
                         <i data-lucide="x" class="w-5 h-5"></i>
                     </button>
+                </div>
+
+                <!-- 內用限定提示 -->
+                <div x-show="selectedProduct?.isDineInOnly" class="bg-amber-50 border border-amber-300/80 rounded-xl p-2.5 text-[11px] text-amber-900 flex items-center gap-2">
+                    <i data-lucide="alert-circle" class="w-4 h-4 text-amber-600 flex-shrink-0"></i>
+                    <span>此餐點為<strong>內用限定</strong>，加入購物車後系統將鎖定為「內用點餐」模式，無法切換為外帶。</span>
+                </div>
+
+                <!-- 外帶預訂提示 -->
+                <div x-show="selectedProduct?.isWholeCake" class="bg-amber-50 border border-amber-300/80 rounded-xl p-2.5 text-[11px] text-amber-900 flex items-center gap-2">
+                    <i data-lucide="alert-circle" class="w-4 h-4 text-amber-600 flex-shrink-0"></i>
+                    <span>此餐點為<strong>外帶預訂（需提前 3 天）</strong>，加入購物車後系統將鎖定為「外帶自取」模式，無法切換為內用。</span>
                 </div>
 
                 <!-- 防呆填寫選項 Form (整塊蛋糕規格與飲品選擇) -->
@@ -770,7 +915,7 @@
 
             <!-- 加入購物車按鈕 (或更新變更) -->
             <button @click="addToCartFromModal" class="w-full py-3.5 bg-espresso-800 hover:bg-espresso-900 text-white rounded-xl font-bold text-xs transition flex justify-between items-center px-4 shadow-lg">
-                <span x-text="editingCartIndex !== null ? '儲存規格變更' : '加入預訂購物車'"></span>
+                <span x-text="editingCartIndex !== null ? '儲存規格變更' : '加入點餐購物車'"></span>
                 <span x-text="'NT$ ' + (modalUnitPrice * modalForm.qty)"></span>
             </button>
         </div>
@@ -782,7 +927,7 @@
             <div class="flex justify-between items-center border-b border-cream-200 pb-3">
                 <div class="flex items-center gap-2">
                     <i data-lucide="shopping-bag" class="w-5 h-5 text-espresso-800"></i>
-                    <h3 class="font-bold text-base text-espresso-900">您的購物車預訂清單</h3>
+                    <h3 class="font-bold text-base text-espresso-900">您的購物車清單</h3>
                 </div>
                 <div class="flex items-center gap-2">
                     <button @click="showCartModal = false; currentTab = 'menu'" class="text-xs text-terracotta hover:underline font-semibold flex items-center gap-1">
@@ -793,6 +938,18 @@
                         <i data-lucide="x" class="w-5 h-5"></i>
                     </button>
                 </div>
+            </div>
+
+            <!-- 內用限定鎖定提示 -->
+            <div x-show="cartHasDineInOnly" class="bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-[11px] text-amber-900 flex items-start gap-2">
+                <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-700 flex-shrink-0 mt-0.5"></i>
+                <span>購物車含「內用限定」品項，已鎖定為內用點餐；如需改為外帶，請先移除內用限定品項。</span>
+            </div>
+
+            <!-- 外帶預訂鎖定提示 -->
+            <div x-show="cartHasWholeCake" class="bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-[11px] text-amber-900 flex items-start gap-2">
+                <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-700 flex-shrink-0 mt-0.5"></i>
+                <span>購物車含「外帶預訂」品項，已鎖定為外帶自取；如需改為內用，請先移除外帶預訂品項。</span>
             </div>
 
             <div x-show="cart.length === 0" class="text-center py-8 text-espresso-600 text-xs">
@@ -807,8 +964,10 @@
                 <template x-for="(cartItem, index) in cart" :key="index">
                     <div class="py-3 flex justify-between items-start gap-3">
                         <div class="space-y-1 flex-1">
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 <h4 class="font-bold text-xs text-espresso-900" x-text="cartItem.name"></h4>
+                                <span x-show="cartItem.isDineInOnly" class="bg-terracotta/15 text-terracotta text-[10px] font-bold px-1.5 py-0.5 rounded">僅限內用</span>
+                                <span x-show="cartItem.isWholeCake" class="bg-amber-500/15 text-amber-800 text-[10px] font-bold px-1.5 py-0.5 rounded">外帶預訂</span>
                                 <button @click="editCartItem(index)" class="text-xs text-terracotta hover:underline font-medium flex items-center gap-0.5">
                                     <i data-lucide="pencil" class="w-3 h-3"></i>
                                     <span>修改規格</span>
@@ -851,7 +1010,7 @@
 
             <div x-show="cart.length > 0" class="pt-3 border-t border-cream-200 space-y-3">
                 <div class="flex justify-between items-center text-sm font-bold text-espresso-900">
-                    <span>預訂金額總計</span>
+                    <span>金額總計</span>
                     <span class="text-base text-terracotta" x-text="'NT$ ' + cartTotal"></span>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
@@ -863,6 +1022,46 @@
                         前往結帳頁面
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 3: 結帳最後確認提醒 Modal（內用限定 / 外帶預訂雙向防呆） ==================== -->
+    <div x-show="showModeConfirmModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
+        <div @click.away="showModeConfirmModal = false" class="bg-white w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-cream-200">
+            <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+                <i :data-lucide="cartHasDineInOnly ? 'utensils' : 'cake'" class="w-6 h-6"></i>
+            </div>
+            
+            <!-- 內用限定確認內容 -->
+            <div x-show="cartHasDineInOnly" class="text-center space-y-2">
+                <h3 class="font-serif font-bold text-lg text-espresso-900">內用點餐最後確認</h3>
+                <p class="text-xs text-espresso-700 leading-relaxed">
+                    您的訂單內包含「內用限定」餐點（<span class="font-bold text-terracotta" x-text="dineInOnlyItemNames"></span>），送出後僅供店內享用，<strong>無法改為外帶自取</strong>。
+                </p>
+                <div class="bg-cream-100 rounded-xl p-2.5 text-xs font-bold text-espresso-900">
+                    確認桌號：<span class="text-terracotta" x-text="orderForm.tableNumber"></span>（<span x-text="orderForm.guestCount"></span>）
+                </div>
+            </div>
+
+            <!-- 外帶預訂確認內容 -->
+            <div x-show="cartHasWholeCake" class="text-center space-y-2">
+                <h3 class="font-serif font-bold text-lg text-espresso-900">外帶預訂最後確認</h3>
+                <p class="text-xs text-espresso-700 leading-relaxed">
+                    您的訂單內包含「外帶預訂」餐點（<span class="font-bold text-terracotta" x-text="wholeCakeItemNames"></span>），送出後僅供預約日期外帶自取，<strong>無法改為現場內用</strong>。
+                </p>
+                <div class="bg-cream-100 rounded-xl p-2.5 text-xs font-bold text-espresso-900">
+                    預計取貨：<span class="text-terracotta" x-text="orderForm.pickupDate + ' ' + orderForm.pickupTime"></span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <button @click="showModeConfirmModal = false" class="py-2.5 rounded-xl bg-cream-200 hover:bg-cream-300 text-espresso-800 font-bold text-xs transition">
+                    返回檢查
+                </button>
+                <button @click="showModeConfirmModal = false; submitOrder()" class="py-2.5 rounded-xl bg-espresso-800 hover:bg-espresso-900 text-cream-50 font-bold text-xs transition shadow-md">
+                    確認送出訂單
+                </button>
             </div>
         </div>
     </div>
@@ -945,9 +1144,30 @@
         </div>
     </section>
 
-    <!-- 底部固定購物車 Bar -->
+    <!-- 底部固定購物車 Bar（含上方內用限定 & 外帶預訂雙向防呆提醒條） -->
     <div x-show="cart.length > 0 && currentTab === 'menu'" 
-         class="fixed bottom-0 left-0 right-0 max-w-md md:max-w-5xl mx-auto p-4 bg-gradient-to-t from-cream-100 via-cream-100 to-transparent z-20">
+         class="fixed bottom-0 left-0 right-0 max-w-md md:max-w-5xl mx-auto p-4 bg-gradient-to-t from-cream-100 via-cream-100 to-transparent z-20 space-y-2">
+        
+        <!-- 購物車區塊上方提醒（內用限定防呆） -->
+        <div x-show="cartHasDineInOnly" 
+             class="bg-amber-100/95 backdrop-blur-xs border border-amber-400 text-amber-950 px-3.5 py-2 rounded-xl text-[11px] font-medium flex items-center justify-between gap-2 shadow-md">
+            <div class="flex items-center gap-1.5">
+                <i data-lucide="lock" class="w-3.5 h-3.5 text-terracotta flex-shrink-0"></i>
+                <span>含「內用限定」餐點，已鎖定為<strong>內用點餐</strong>（如需外帶請先移除該品項）</span>
+            </div>
+            <button @click="openCartDrawer()" class="text-terracotta font-bold underline whitespace-nowrap flex-shrink-0">管理</button>
+        </div>
+
+        <!-- 購物車區塊上方提醒（外帶預訂防呆） -->
+        <div x-show="cartHasWholeCake" 
+             class="bg-amber-100/95 backdrop-blur-xs border border-amber-400 text-amber-950 px-3.5 py-2 rounded-xl text-[11px] font-medium flex items-center justify-between gap-2 shadow-md">
+            <div class="flex items-center gap-1.5">
+                <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-700 flex-shrink-0"></i>
+                <span>含「外帶預訂」餐點，已鎖定為<strong>外帶自取</strong>（如需內用請先移除該品項）</span>
+            </div>
+            <button @click="openCartDrawer()" class="text-terracotta font-bold underline whitespace-nowrap flex-shrink-0">管理</button>
+        </div>
+
         <div class="bg-espresso-900 text-cream-50 rounded-2xl p-3.5 shadow-2xl flex items-center justify-between">
             <div @click="openCartDrawer()" class="flex items-center gap-3 cursor-pointer group">
                 <div class="relative bg-espresso-800 p-2.5 rounded-xl group-hover:scale-105 transition">
@@ -956,7 +1176,7 @@
                 </div>
                 <div>
                     <p class="text-[11px] text-cream-300 flex items-center gap-1">
-                        <span>預訂小計</span>
+                        <span x-text="orderMode === 'dine-in' ? '內用小計' : '外帶小計'"></span>
                         <span class="text-[10px] bg-white/20 px-1.5 py-0.2 rounded text-white">可點擊查看明細</span>
                     </p>
                     <p class="font-bold text-base text-cream-50">NT$ <span x-text="cartTotal"></span></p>
@@ -972,8 +1192,8 @@
 
     <!-- Toast 訊息提示 -->
     <div x-show="toast.show" x-transition 
-         class="fixed top-20 left-1/2 -translate-x-1/2 bg-espresso-900/90 text-white text-xs px-4 py-2.5 rounded-full shadow-lg z-50 flex items-center gap-2">
-        <i data-lucide="check-circle-2" class="w-4 h-4 text-green-400"></i>
+         class="fixed top-20 left-1/2 -translate-x-1/2 bg-espresso-900/95 text-white text-xs px-4 py-2.5 rounded-full shadow-lg z-50 flex items-center gap-2 max-w-[90vw] text-center">
+        <i data-lucide="info" class="w-4 h-4 text-amber-400 flex-shrink-0"></i>
         <span x-text="toast.message"></span>
     </div>
 
@@ -982,14 +1202,19 @@
         function cafeApp() {
             return {
                 currentTab: 'menu', // 'menu', 'checkout', 'receipt', 'admin'
+                orderMode: 'takeout', // 'takeout' (外帶自取) | 'dine-in' (內用)
                 activeCategory: 'coffee',
                 showModal: false,
                 showCartModal: false,
-                editingCartIndex: null, // 用於紀錄目前正在編輯的購物車索引 (null 代表新增)
+                showModeConfirmModal: false,
+                editingCartIndex: null,
                 selectedProduct: null,
                 viewOrderReceipt: false,
 
-                // 店員登入狀態（純前端展示用途）
+                // 內用桌號清單
+                tableNumbers: ['1 號桌', '2 號桌', '3 號桌', '4 號桌', '5 號桌', '6 號桌', '窗邊吧台 A', '窗邊吧台 B'],
+
+                // 店員登入狀態
                 staffLoggedIn: false,
                 staffAccount: { code: 'STAFF001', password: 'cafe1234' },
                 staffLoginCode: '',
@@ -1002,6 +1227,7 @@
                 allOrders: [
                     {
                         orderNum: '#A1001',
+                        orderMode: 'takeout',
                         name: '陳小姐',
                         phone: '0912345678',
                         pickupDate: '2026-10-15',
@@ -1040,7 +1266,23 @@
                         ]
                     },
                     {
+                        orderNum: '#D2001',
+                        orderMode: 'dine-in',
+                        tableNumber: '3 號桌',
+                        guestCount: '2 位',
+                        name: '張小姐',
+                        phone: '',
+                        paymentMethod: 'store',
+                        status: 'pending',
+                        total: 420,
+                        items: [
+                            { name: '慢煎法式吐司佐楓糖鮮奶油', qty: 1, price: 260, isWholeCake: false, isDrink: false, isDineInOnly: true, options: { note: '' } },
+                            { name: '靜岡濃抹茶歐蕾', qty: 1, price: 160, isWholeCake: false, isDrink: true, options: { temp: '冰 (少冰)', sweetness: '微糖 (3分)', note: '' } }
+                        ]
+                    },
+                    {
                         orderNum: '#A1002',
+                        orderMode: 'takeout',
                         name: '林先生',
                         phone: '0987654321',
                         pickupDate: '2026-10-13',
@@ -1055,102 +1297,162 @@
                     }
                 ],
 
-                // 分類資料 (按照指定順序)
-                categories: [
+                // 外帶自取分類資料（前 3 項與內用完全統一名稱與順序，外帶預訂放最後）
+                takeoutCategories: [
                     { id: 'coffee', name: '手沖咖啡', icon: 'coffee' },
                     { id: 'tea', name: '茶飲', icon: 'cup-soda' },
                     { id: 'light-desserts', name: '輕食與甜點', icon: 'sandwich' },
                     { id: 'whole-cake', name: '整塊蛋糕(需預定)', icon: 'cake' }
                 ],
 
+                // 內用分類資料（前 3 項與外帶完全統一名稱與順序，內用限定放最後）
+                dineInCategories: [
+                    { id: 'coffee', name: '手沖咖啡', icon: 'coffee' },
+                    { id: 'tea', name: '茶飲', icon: 'cup-soda' },
+                    { id: 'light-desserts', name: '輕食與甜點', icon: 'sandwich' },
+                    { id: 'dinein-brunch', name: '內用限定早午餐', icon: 'utensils' }
+                ],
+
                 // 菜單品項資料
                 products: [
-                    // 1. 手沖咖啡
+                    // 1. 手沖咖啡 (內用 & 外帶皆有)
                     {
                         id: 1,
                         category: 'coffee',
+                        modes: ['takeout', 'dine-in'],
                         name: '手沖耶加雪菲 (日曬)',
                         description: '展現豐富花香與水蜜桃甜香，水果酸甜調性平衡，現點現磨手沖萃取。',
                         price: 160,
                         isDrink: true,
                         isWholeCake: false,
-                        image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80'
+                        isDineInOnly: false,
+                        image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80',
+                        imagePosition: 'center center'
                     },
                     {
                         id: 2,
                         category: 'coffee',
+                        modes: ['takeout', 'dine-in'],
                         name: '莊園濃縮拿鐵',
                         description: '選用中深烘焙精品豆，加入香醇鮮乳，口感綿密滑順、榛果焦香韻味悠長。',
                         price: 150,
                         isDrink: true,
                         isWholeCake: false,
-                        image: 'https://images.unsplash.com/photo-1534778101976-62847782c213?auto=format&fit=crop&w=600&q=80'
+                        isDineInOnly: false,
+                        image: 'https://images.pexels.com/photos/302899/pexels-photo-302899.jpeg?auto=compress&cs=tinysrgb&w=600',
+                        imagePosition: 'center 55%'
                     },
 
-                    // 2. 茶飲
+                    // 2. 茶飲 (內用 & 外帶皆有)
                     {
                         id: 3,
                         category: 'tea',
+                        modes: ['takeout', 'dine-in'],
                         name: '日月潭台茶 18 號紅玉紅茶',
-                        description: '茶湯呈現亮紅琥珀色，天然天然肉桂與薄荷香氣，口感甘甜回甘不苦澀。',
+                        description: '茶湯呈現亮紅琥珀色，天然肉桂與薄荷香氣，口感甘甜回甘不苦澀。',
                         price: 150,
                         isDrink: true,
                         isWholeCake: false,
-                        image: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=600&q=80'
+                        isDineInOnly: false,
+                        image: 'https://images.pexels.com/photos/1417945/pexels-photo-1417945.jpeg?auto=compress&cs=tinysrgb&w=600',
+                        imagePosition: 'center center'
                     },
                     {
                         id: 4,
                         category: 'tea',
+                        modes: ['takeout', 'dine-in'],
                         name: '靜岡濃抹茶歐蕾',
                         description: '採用日本靜岡嚴選抹茶粉，搭配濃郁鮮奶，茶香苦甜回甘、口感豐富厚實。',
                         price: 160,
                         isDrink: true,
                         isWholeCake: false,
-                        image: 'https://images.unsplash.com/photo-1536256263959-770b48d82b0a?auto=format&fit=crop&w=600&q=80'
+                        isDineInOnly: false,
+                        image: 'https://images.pexels.com/photos/28730007/pexels-photo-28730007.jpeg?auto=compress&cs=tinysrgb&w=600',
+                        imagePosition: 'center 52%'
                     },
 
-                    // 3. 輕食與甜點
+                    // 3. 輕食與甜點 (內用 & 外帶皆有)
                     {
                         id: 5,
                         category: 'light-desserts',
+                        modes: ['takeout', 'dine-in'],
                         name: '酪梨燻雞巴馬森可頌',
                         description: '現烤酥脆可頌夾入新鮮酪梨、煙燻雞肉與特調醬汁，份量充足清爽無負擔。',
                         price: 190,
                         isDrink: false,
                         isWholeCake: false,
-                        image: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=600&q=80'
+                        isDineInOnly: false,
+                        image: 'https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=600&q=80',
+                        imagePosition: 'center center'
                     },
                     {
                         id: 6,
                         category: 'light-desserts',
+                        modes: ['takeout', 'dine-in'],
                         name: '焦糖布丁切片甜點',
                         description: '日式手工苦甜焦糖，濃郁蛋香與滑順口感，搭配特調香草打發鮮奶油。',
                         price: 130,
                         isDrink: false,
                         isWholeCake: false,
-                        image: 'https://images.unsplash.com/photo-1587314168485-3236d6710814?auto=format&fit=crop&w=600&q=80'
+                        isDineInOnly: false,
+                        image: 'https://images.unsplash.com/photo-1587314168485-3236d6710814?auto=format&fit=crop&w=600&q=80',
+                        imagePosition: 'center center'
                     },
 
-                    // 4. 整塊蛋糕 (需預定)
+                    // 4A. 內用限定早午餐 (僅內用顯示，置於內用分類最後)
+                    {
+                        id: 9,
+                        category: 'dinein-brunch',
+                        modes: ['dine-in'],
+                        isDineInOnly: true,
+                        name: '慢煎法式吐司佐楓糖鮮奶油',
+                        description: '厚切布里歐浸泡香草蛋奶液慢煎至金黃焦香，搭配新鮮莓果、北海道鮮奶油與純楓糖漿。',
+                        price: 260,
+                        isDrink: false,
+                        isWholeCake: false,
+                        image: 'https://images.unsplash.com/photo-1484723091739-30a097e8f929?auto=format&fit=crop&w=600&q=80',
+                        imagePosition: 'center center'
+                    },
+                    {
+                        id: 10,
+                        category: 'dinein-brunch',
+                        modes: ['dine-in'],
+                        isDineInOnly: true,
+                        name: '松露野菇歐姆蛋早午餐盤',
+                        description: '滑嫩黑松露炒菇歐姆蛋，附酸種麵包、油封小番茄與綜合嫩葉生菜沙拉。',
+                        price: 290,
+                        isDrink: false,
+                        isWholeCake: false,
+                        image: 'https://jeremyfoodie.tw/wp-content/uploads/2024/10/20241020_122244-2.jpg',
+                        imagePosition: 'center center'
+                    },
+
+                    // 4B. 整塊蛋糕(需預定) (僅外帶預訂顯示，置於外帶分類最後)
                     {
                         id: 7,
                         category: 'whole-cake',
+                        modes: ['takeout'],
                         name: '法式經典草莓千層蛋糕',
                         description: '選用大湖草莓與香草籽卡士達，多層酥脆手工派皮，香濃酸甜不膩口。含盤叉與蠟燭選項。',
                         basePrice: 880,
                         isDrink: false,
                         isWholeCake: true,
-                        image: 'https://images.unsplash.com/photo-1535141192574-5d4897c13136?auto=format&fit=crop&w=600&q=80'
+                        isDineInOnly: false,
+                        image: 'https://attach.setn.com/newsimages/2026/11/27/5805540-PH.jpg',
+                        imagePosition: 'center center'
                     },
                     {
                         id: 8,
                         category: 'whole-cake',
+                        modes: ['takeout'],
                         name: '70% 濃黑巧克力戚風',
                         description: '比利時深焦糖巧克力、榛果脆粒與苦甜可可鮮奶油，大人系濃郁苦甜風味。',
                         basePrice: 850,
                         isDrink: false,
                         isWholeCake: true,
-                        image: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=600&q=80'
+                        isDineInOnly: false,
+                        image: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=600&q=80',
+                        imagePosition: 'center center'
                     }
                 ],
 
@@ -1189,6 +1491,8 @@
 
                 // 訂單表單
                 orderForm: {
+                    tableNumber: '1 號桌',
+                    guestCount: '2 位',
                     pickupDate: '',
                     pickupTime: '14:00 - 14:30',
                     name: '',
@@ -1206,6 +1510,9 @@
                 // 完成的訂單內容
                 completedOrder: {
                     orderNum: '',
+                    orderMode: 'takeout',
+                    tableNumber: '',
+                    guestCount: '',
                     name: '',
                     phone: '',
                     pickupDate: '',
@@ -1219,9 +1526,72 @@
                 toast: { show: false, message: '' },
 
                 initApp() {
-                    // 初始化 Lucide 圖標
                     this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
                     this.setDefaultPickupDate();
+                },
+
+                // 判斷是否處於「模式鎖定」狀態（含內用限定 或 含外帶預訂）
+                get isModeLocked() {
+                    return this.cartHasDineInOnly || this.cartHasWholeCake;
+                },
+
+                // 判斷購物車內是否包含「內用限定」品項
+                get cartHasDineInOnly() {
+                    return this.cart.some(item => item.isDineInOnly);
+                },
+
+                // 取得購物車內所有「內用限定」品項名稱
+                get dineInOnlyItemNames() {
+                    return this.cart
+                        .filter(item => item.isDineInOnly)
+                        .map(item => item.name)
+                        .join('、');
+                },
+
+                // 判斷購物車內是否包含「外帶預訂（整塊蛋糕）」品項
+                get cartHasWholeCake() {
+                    return this.cart.some(item => item.isWholeCake);
+                },
+
+                // 取得購物車內所有「外帶預訂」品項名稱
+                get wholeCakeItemNames() {
+                    return this.cart
+                        .filter(item => item.isWholeCake)
+                        .map(item => item.name)
+                        .join('、');
+                },
+
+                // 單一按鈕切換「內用」與「外帶自取」（含雙向防呆阻擋）
+                toggleOrderMode() {
+                    // 防呆 1：若購物車含內用限定餐點，禁止從內用切換為外帶
+                    if (this.orderMode === 'dine-in' && this.cartHasDineInOnly) {
+                        this.showToast('購物車內含「內用限定」餐點，無法切換為外帶自取！請先移除內用限定品項。');
+                        return;
+                    }
+
+                    // 防呆 2：若購物車含外帶預訂餐點，禁止從外帶切換為內用
+                    if (this.orderMode === 'takeout' && this.cartHasWholeCake) {
+                        this.showToast('購物車內含「外帶預訂」餐點，無法切換為內用點餐！請先移除外帶預訂品項。');
+                        return;
+                    }
+
+                    this.orderMode = this.orderMode === 'takeout' ? 'dine-in' : 'takeout';
+                    
+                    if (this.currentTab !== 'menu' && this.currentTab !== 'checkout') {
+                        this.currentTab = 'menu';
+                    }
+
+                    const validCats = this.currentCategories.map(c => c.id);
+                    if (!validCats.includes(this.activeCategory)) {
+                        this.activeCategory = validCats[0];
+                    }
+
+                    this.showToast(this.orderMode === 'dine-in' ? '已切換為【內用點餐】菜單' : '已切換為【外帶自取】菜單');
+                    this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+                },
+
+                get currentCategories() {
+                    return this.orderMode === 'dine-in' ? this.dineInCategories : this.takeoutCategories;
                 },
 
                 openAdminLogin() {
@@ -1259,11 +1629,14 @@
                 showToast(msg) {
                     this.toast.message = msg;
                     this.toast.show = true;
-                    setTimeout(() => { this.toast.show = false; }, 2500);
+                    setTimeout(() => { this.toast.show = false; }, 3000);
                 },
 
                 get filteredProducts() {
-                    return this.products.filter(p => p.category === this.activeCategory);
+                    return this.products.filter(p => 
+                        p.category === this.activeCategory && 
+                        p.modes.includes(this.orderMode)
+                    );
                 },
 
                 get filteredAdminOrders() {
@@ -1273,7 +1646,8 @@
                         const matchesQuery = !q || 
                             order.orderNum.toLowerCase().includes(q) ||
                             order.name.toLowerCase().includes(q) ||
-                            order.phone.includes(q);
+                            (order.phone && order.phone.includes(q)) ||
+                            (order.tableNumber && order.tableNumber.toLowerCase().includes(q));
                         return matchesStatus && matchesQuery;
                     });
                 },
@@ -1281,8 +1655,8 @@
                 getStatusLabel(status) {
                     const labels = {
                         'pending': '待製作',
-                        'ready': '待取貨',
-                        'completed': '已核銷取貨'
+                        'ready': '待取餐/送餐',
+                        'completed': '已完成'
                     };
                     return labels[status] || status;
                 },
@@ -1293,10 +1667,6 @@
                         order.status = newStatus;
                         this.showToast(`訂單 ${orderNum} 狀態已更新為：${this.getStatusLabel(newStatus)}`);
                     }
-                },
-
-                get cartHasWholeCake() {
-                    return this.cart.some(item => item.isWholeCake);
                 },
 
                 // 計算最短允許預訂日期 (Core 防呆邏輯)
@@ -1326,7 +1696,7 @@
 
                 openProductModal(item) {
                     this.selectedProduct = item;
-                    this.editingCartIndex = null; // 設為新增模式
+                    this.editingCartIndex = null;
                     if (item.isWholeCake) {
                         this.modalForm = {
                             size: '6 吋 (適合 4-6 人)',
@@ -1376,7 +1746,6 @@
                     if (cartItem.isWholeCake) {
                         this.modalForm = {
                             size: cartItem.options.size,
-                            // 優先讀取未含餐具加價的蛋糕原價；舊資料則扣回可能已包含的 20 元
                             price: cartItem.basePrice ?? (cartItem.price - (cartItem.options.forks === '加購 2 組 (10人份 +$20)' ? 20 : 0)),
                             candle: cartItem.options.candle,
                             candleNum: cartItem.options.candleNum || '',
@@ -1411,12 +1780,12 @@
                     const itemData = {
                         id: this.selectedProduct.id,
                         name: this.selectedProduct.name,
-                        // basePrice 永遠只存蛋糕本身價格，避免編輯時重複加收餐具費
                         basePrice: this.modalForm.price,
                         price: this.modalUnitPrice,
                         qty: this.modalForm.qty,
                         isWholeCake: !!this.selectedProduct.isWholeCake,
                         isDrink: !!this.selectedProduct.isDrink,
+                        isDineInOnly: !!this.selectedProduct.isDineInOnly,
                         options: this.selectedProduct.isWholeCake 
                             ? { ...this.modalForm }
                             : (this.selectedProduct.isDrink 
@@ -1424,19 +1793,32 @@
                                 : { note: this.modalForm.note })
                     };
 
+                    // 雙向防呆鎖定模式
+                    if (itemData.isDineInOnly) {
+                        this.orderMode = 'dine-in';
+                    }
+                    if (itemData.isWholeCake) {
+                        this.orderMode = 'takeout';
+                    }
+
                     if (this.editingCartIndex !== null) {
-                        // 更新購物車既有項目
                         this.cart[this.editingCartIndex] = itemData;
                         this.showToast('已更新購物車餐點規格');
                     } else {
-                        // 新增至購物車
                         this.cart.push(itemData);
-                        this.showToast('已成功加入預訂購物車');
+                        if (itemData.isDineInOnly) {
+                            this.showToast('已加入內用限定餐點（已鎖定內用模式）');
+                        } else if (itemData.isWholeCake) {
+                            this.showToast('已加入外帶預訂餐點（已鎖定外帶模式）');
+                        } else {
+                            this.showToast('已成功加入購物車');
+                        }
                     }
 
                     this.showModal = false;
                     this.editingCartIndex = null;
                     this.setDefaultPickupDate();
+                    this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
                 },
 
                 updateCartQty(index, delta) {
@@ -1450,16 +1832,23 @@
 
                 removeFromCart(index) {
                     if (index >= 0 && index < this.cart.length) {
+                        const wasLocked = this.isModeLocked;
                         const removedName = this.cart[index].name;
                         this.cart.splice(index, 1);
-                        this.showToast(`已移除 ${removedName}`);
+                        
+                        if (wasLocked && !this.isModeLocked) {
+                            this.showToast(`已移除 ${removedName}，已解除用餐模式切換鎖定`);
+                        } else {
+                            this.showToast(`已移除 ${removedName}`);
+                        }
+
                         if (this.cart.length === 0) {
                             this.showCartModal = false;
                         }
+                        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
                     }
                 },
 
-                // 蛋糕單價：以蛋糕原價為基礎，每次重新計算餐具加價，不累加舊價格
                 get modalUnitPrice() {
                     const forksExtra = this.selectedProduct?.isWholeCake &&
                         this.modalForm.forks === '加購 2 組 (10人份 +$20)' ? 20 : 0;
@@ -1474,26 +1863,64 @@
                     return this.cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
                 },
 
-                // 手機號碼格式驗證
                 get isPhoneValid() {
                     return /^09\d{8}$/.test(this.orderForm.phone);
                 },
 
                 get isFormValid() {
+                    if (this.orderMode === 'dine-in') {
+                        const phoneOk = !this.orderForm.phone || this.isPhoneValid;
+                        return this.orderForm.name.trim() !== '' && 
+                               this.orderForm.tableNumber !== '' && 
+                               phoneOk;
+                    }
                     return this.orderForm.name.trim() !== '' && 
                            this.isPhoneValid && 
                            this.orderForm.pickupDate !== '' && 
                            this.orderForm.pickupTime !== '';
                 },
 
+                // 點擊送出結帳前的攔截檢查（雙向防呆彈窗）
+                handleCheckoutClick() {
+                    if (!this.isFormValid || this.cart.length === 0) return;
+
+                    if (this.cartHasDineInOnly) {
+                        this.orderMode = 'dine-in';
+                        this.showModeConfirmModal = true;
+                        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+                        return;
+                    }
+
+                    if (this.cartHasWholeCake) {
+                        this.orderMode = 'takeout';
+                        this.showModeConfirmModal = true;
+                        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+                        return;
+                    }
+
+                    this.submitOrder();
+                },
+
                 submitOrder() {
-                    if (!this.isFormValid) return;
+                    if (!this.isFormValid || this.cart.length === 0) return;
+
+                    // 最終防呆鎖定
+                    if (this.cartHasDineInOnly) {
+                        this.orderMode = 'dine-in';
+                    }
+                    if (this.cartHasWholeCake) {
+                        this.orderMode = 'takeout';
+                    }
 
                     const randomNum = Math.floor(1000 + Math.random() * 9000);
-                    const orderNum = `#A${randomNum}`;
+                    const prefix = this.orderMode === 'dine-in' ? '#D' : '#A';
+                    const orderNum = `${prefix}${randomNum}`;
 
                     const newOrder = {
                         orderNum: orderNum,
+                        orderMode: this.orderMode,
+                        tableNumber: this.orderForm.tableNumber,
+                        guestCount: this.orderForm.guestCount,
                         name: this.orderForm.name,
                         phone: this.orderForm.phone,
                         pickupDate: this.orderForm.pickupDate,
@@ -1505,16 +1932,19 @@
                     };
 
                     this.completedOrder = newOrder;
-                    this.allOrders.unshift(newOrder); // 同步加入店員管理清單
+                    this.allOrders.unshift(newOrder);
 
                     this.viewOrderReceipt = true;
                     this.currentTab = 'receipt';
-                    this.showToast('預訂單已順利送出！');
+                    this.showToast(this.orderMode === 'dine-in' ? '內用點餐單已送出！' : '預訂單已順利送出！');
                 },
 
                 copyOrderSummary() {
                     const o = this.completedOrder;
-                    let text = `【Café Lumière 預訂單】\n單號：${o.orderNum}\n姓名：${o.name}\n取貨時間：${o.pickupDate} ${o.pickupTime}\n總金額：NT$ ${o.total}\n\n如有任何變更請回覆此訊息。`;
+                    const modeInfo = o.orderMode === 'dine-in' 
+                        ? `用餐方式：內用 (${o.tableNumber} / ${o.guestCount})` 
+                        : `取貨時間：${o.pickupDate} ${o.pickupTime}`;
+                    let text = `【Sleep Café 訂單明細】\n單號：${o.orderNum}\n姓名：${o.name}\n${modeInfo}\n總金額：NT$ ${o.total}\n\n如有任何變更請告知店員。`;
                     
                     const tempInput = document.createElement('textarea');
                     tempInput.value = text;
@@ -1523,12 +1953,14 @@
                     document.execCommand('copy');
                     document.body.removeChild(tempInput);
 
-                    this.showToast('訂單摘要已複製！可貼上至 LINE');
+                    this.showToast('訂單摘要已複製！');
                 },
 
                 resetApp() {
                     this.cart = [];
                     this.orderForm = {
+                        tableNumber: '1 號桌',
+                        guestCount: '2 位',
                         pickupDate: '',
                         pickupTime: '14:00 - 14:30',
                         name: '',
@@ -1538,6 +1970,7 @@
                     };
                     this.currentTab = 'menu';
                     this.setDefaultPickupDate();
+                    this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
                 }
             }
         }
