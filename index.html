@@ -118,7 +118,6 @@
     <header class="fixed top-3 left-3 z-20 transition-all duration-300 pointer-events-none"
             :class="rightMenuOpen ? 'right-3 lg:right-[436px]' : 'right-3 lg:right-14'">
         <div class="glass-hud rounded-2xl px-3.5 py-2 shadow-xl flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
-            <!-- 品牌與真實登島客人人數 -->
             <div class="flex items-center gap-2.5 cursor-pointer" @click="focusIsland('seating')">
                 <div class="w-9 h-9 rounded-xl bg-espresso-900 text-cream-50 flex items-center justify-center shadow">
                     <i data-lucide="coffee" class="w-4 h-4 text-amber-400"></i>
@@ -135,7 +134,6 @@
                 </div>
             </div>
 
-            <!-- 內用 / 外帶雙模式切換 + 登島建角 + 店員後台 + 許願樹 -->
             <div class="flex items-center gap-1.5 flex-wrap">
                 <button @click="toggleOrderMode()"
                         :class="[orderMode === 'dine-in' ? 'bg-terracotta text-white' : 'bg-espresso-800 text-cream-50', isModeLocked ? 'opacity-90 cursor-not-allowed' : '']"
@@ -187,7 +185,6 @@
                 </template>
             </div>
 
-            <!-- 餐點送達確認提醒 -->
             <template x-for="ord in awaitingConfirmOrders" :key="ord.orderNum">
                 <div class="bg-emerald-600 text-white px-3 py-1 rounded-xl shadow-lg flex items-center gap-2 text-xs font-bold">
                     <span x-text="'🛎️ ' + ord.targetLabel + ' 餐點已送達！'"></span>
@@ -233,10 +230,9 @@
         <button @click="toggleOrReplay3DRoute()" :class="layers.routeVisible ? 'bg-forest-700 text-white' : 'text-espresso-700'" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold">3D路徑</button>
     </div>
 
-    <!-- ==================== 右側固定顧客點餐菜單抽屜（套用 CC.html 完整菜單與防呆） ==================== -->
+    <!-- ==================== 右側固定顧客點餐菜單抽屜 ==================== -->
     <aside x-show="rightMenuOpen" x-cloak
            class="fixed top-0 right-0 bottom-0 w-full sm:w-[420px] z-30 bg-cream-100/98 backdrop-blur-md border-l border-cream-300 shadow-2xl flex flex-col">
-        <!-- 抽屜頂部 -->
         <div class="bg-espresso-900 text-cream-50 px-4 py-3 flex items-center justify-between flex-shrink-0">
             <div>
                 <div class="flex items-center gap-2">
@@ -261,7 +257,6 @@
             </div>
         </div>
 
-        <!-- 抽屜分頁籤：1. 瀏覽菜單 / 2. 購物車 / 3. 已送出內容 -->
         <div class="grid grid-cols-3 bg-cream-200/80 border-b border-cream-300 p-1 text-xs font-bold flex-shrink-0">
             <button @click="rightMenuTab = 'browse'"
                     :class="rightMenuTab === 'browse' ? 'bg-white text-espresso-900 shadow-xs' : 'text-espresso-600'"
@@ -280,21 +275,18 @@
             </button>
         </div>
 
-        <!-- Tab 1：CC.html 完整分類與商品卡片 -->
+        <!-- Tab 1：瀏覽菜單 -->
         <div x-show="rightMenuTab === 'browse'" class="flex-1 overflow-y-auto p-3.5 space-y-3.5">
-            <!-- 內用尚未選桌提醒條 -->
             <div x-show="orderMode === 'dine-in' && !activeGuest" class="bg-ocean-700 text-white p-3 rounded-xl flex items-center justify-between gap-2 text-xs">
                 <span>內用點餐請先搭船登島安排桌號！</span>
                 <button @click="openCharacterCreator()" class="px-2.5 py-1 bg-amber-400 text-espresso-900 rounded-lg font-extrabold whitespace-nowrap">🚢 立即登島</button>
             </div>
 
-            <!-- 雙向模式鎖定提醒條 -->
             <div x-show="isModeLocked" class="bg-amber-100 border border-amber-400 text-amber-950 px-3 py-2 rounded-xl text-[11px] font-medium flex items-center gap-1.5">
                 <i data-lucide="lock" class="w-3.5 h-3.5 text-terracotta flex-shrink-0"></i>
                 <span x-text="cartHasDineInOnly ? '含「內用限定」餐點，已鎖定為內用點餐' : '含「外帶預訂」餐點，已鎖定為外帶自取'"></span>
             </div>
 
-            <!-- 分類頁籤（前 3 項統一，第 4 項模式專屬） -->
             <nav class="flex space-x-1.5 overflow-x-auto hide-scrollbar pb-1">
                 <template x-for="cat in currentCategories" :key="cat.id">
                     <button @click="activeCategory = cat.id; $nextTick(() => lucide.createIcons())"
@@ -306,7 +298,6 @@
                 </template>
             </nav>
 
-            <!-- 商品列表 -->
             <div class="space-y-3">
                 <template x-for="item in filteredProducts" :key="item.id">
                     <div @click="openProductModal(item)"
@@ -334,7 +325,7 @@
             </div>
         </div>
 
-        <!-- Tab 2：購物車與結帳送出 -->
+        <!-- Tab 2：購物車 -->
         <div x-show="rightMenuTab === 'cart'" class="flex-1 overflow-y-auto p-3.5 space-y-3">
             <div x-show="currentActiveCart.length === 0" class="text-center py-12 text-xs text-espresso-600 space-y-2">
                 <p>目前購物車是空的</p>
@@ -370,7 +361,6 @@
                 </template>
             </div>
 
-            <!-- 外帶取貨資訊表單（外帶模式顯示） -->
             <div x-show="orderMode === 'takeout' && currentActiveCart.length > 0" class="bg-white rounded-xl p-3 border border-cream-200 space-y-2.5 text-xs">
                 <p class="font-bold text-espresso-900">外帶自取聯絡與時間</p>
                 <div x-show="cartHasWholeCake" class="bg-amber-50 border border-amber-300 rounded-lg p-2 text-[11px] text-amber-900">
@@ -399,7 +389,7 @@
             </div>
         </div>
 
-        <!-- Tab 3：已送出訂單與送達確認 -->
+        <!-- Tab 3：已送出訂單 -->
         <div x-show="rightMenuTab === 'submitted'" class="flex-1 overflow-y-auto p-3.5 space-y-3">
             <div x-show="currentSubmittedOrders.length === 0" class="text-center py-12 text-xs text-espresso-600">尚未送出任何訂單</div>
             <template x-for="ord in currentSubmittedOrders" :key="ord.orderNum">
@@ -420,7 +410,6 @@
                         <span x-text="'付款：' + (ord.paymentMethod || '現場支付')"></span>
                         <span class="text-terracotta" x-text="'NT$ ' + ord.total"></span>
                     </div>
-                    <!-- 外帶訂單：顯示取餐 QR Code 憑證（無需客人按確認取餐，店員掃描 QR 即可完成核銷） -->
                     <div x-show="ord.orderMode === 'takeout'" class="bg-cream-50 border border-cream-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
                         <div class="space-y-0.5">
                             <div class="font-extrabold text-espresso-900 text-[11px]">📱 外帶取餐 QR Code 憑證</div>
@@ -429,7 +418,6 @@
                         </div>
                         <div class="w-12 h-12 bg-white border border-espresso-300 rounded-lg p-1 flex items-center justify-center flex-shrink-0" x-html="renderMiniQR(ord.orderNum)"></div>
                     </div>
-                    <!-- 內用訂單：保留客人確認餐點送達桌邊 -->
                     <button x-show="ord.orderMode === 'dine-in' && ord.status === 'awaiting_confirm'" @click="confirmOrderDelivered(ord.orderNum)"
                             class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow">
                         ✅ 確認餐點已送達桌邊
@@ -454,30 +442,38 @@
                 </div>
 
                 <div>
-                    <label class="block font-bold mb-1">2. 選擇到店人數（智慧配對剛好桌位，不浪費空間）*</label>
-                    <div class="grid grid-cols-4 gap-1.5">
-                        <template x-for="sz in [1, 2, 4, 6]" :key="sz">
-                            <button type="button" @click="charForm.partySize = sz"
-                                    :class="charForm.partySize === sz ? 'bg-espresso-900 text-cream-50 font-bold' : 'bg-cream-50 border border-cream-300 text-espresso-800'"
-                                    class="py-2 rounded-xl text-center">
-                                <div x-text="sz === 4 ? '3~4 人' : (sz === 6 ? '5~6 人' : sz + ' 人')"></div>
-                                <div class="text-[9px] opacity-75" x-text="sz === 1 ? '吧檯區' : (sz === 2 ? '甜蜜雙排' : '沙發區')"></div>
-                            </button>
-                        </template>
+                    <label class="block font-bold mb-1">2. 輸入到店人數（1~6 人，自動配對最合適空桌）*</label>
+                    <div class="flex items-center gap-2">
+                        <button type="button" @click="charForm.partySize = Math.max(1, (Number(charForm.partySize) || 1) - 1)"
+                                class="w-10 h-10 rounded-xl bg-cream-200 hover:bg-cream-300 font-extrabold text-base text-espresso-900">-</button>
+                        <input type="number" min="1" max="6" step="1"
+                               x-model.number="charForm.partySize"
+                               @input="if (charForm.partySize > 6) charForm.partySize = 6; if (charForm.partySize < 1 && charForm.partySize !== '') charForm.partySize = 1;"
+                               placeholder="請輸入 1~6 人"
+                               class="flex-1 text-center font-extrabold text-sm bg-cream-50 border border-cream-300 rounded-xl px-3 py-2">
+                        <button type="button" @click="charForm.partySize = Math.min(6, (Number(charForm.partySize) || 1) + 1)"
+                                class="w-10 h-10 rounded-xl bg-cream-200 hover:bg-cream-300 font-extrabold text-base text-espresso-900">+</button>
                     </div>
-                    <div class="mt-1.5 bg-cream-100 rounded-lg px-2.5 py-1.5 text-[11px] flex justify-between">
-                        <span>符合此人數的可用空桌：</span>
+                    <p class="text-[10px] text-espresso-600 mt-1">座位分區：1人吧檯區 • 2人甜蜜雙排區 • 3~4人沙發桌 • 5~6人大沙發桌</p>
+                    <div class="mt-1.5 bg-cream-100 rounded-lg px-2.5 py-1.5 text-[11px] flex justify-between items-center">
+                        <span>系統最適配對結果：</span>
                         <strong :class="matchingTablesForParty.length > 0 ? 'text-forest-700' : 'text-red-600'"
-                                x-text="matchingTablesForParty.length > 0 ? matchingTablesForParty.length + ' 桌可安排' : '目前客滿'"></strong>
+                                x-text="matchingTablesForParty.length > 0 ? (matchingTablesForParty[0].zone + '（' + matchingTablesForParty[0].capacity + '人座，剩 ' + matchingTablesForParty.length + ' 桌）') : '目前無符合此人數的空桌'"></strong>
                     </div>
                 </div>
 
                 <div>
-                    <label class="block font-bold mb-1">3. 性別</label>
+                    <label class="block font-bold mb-1">3. 性別（決定晴天娃娃蝴蝶結位置）</label>
                     <div class="grid grid-cols-3 gap-2">
-                        <button type="button" @click="charForm.gender = 'female'" :class="charForm.gender === 'female' ? 'bg-terracotta text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-xl">女生</button>
-                        <button type="button" @click="charForm.gender = 'male'" :class="charForm.gender === 'male' ? 'bg-ocean-700 text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-xl">男生</button>
-                        <button type="button" @click="charForm.gender = 'neutral'" :class="charForm.gender === 'neutral' ? 'bg-forest-700 text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-xl">不拘</button>
+                        <button type="button" @click="charForm.gender = 'female'" :class="charForm.gender === 'female' ? 'bg-terracotta text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-xl">
+                            🎀 女生（頭上蝴蝶結）
+                        </button>
+                        <button type="button" @click="charForm.gender = 'male'" :class="charForm.gender === 'male' ? 'bg-ocean-700 text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-xl">
+                            🤵 男生（脖子蝴蝶結）
+                        </button>
+                        <button type="button" @click="charForm.gender = 'neutral'" :class="charForm.gender === 'neutral' ? 'bg-forest-700 text-white font-bold' : 'bg-cream-50 border border-cream-300'" class="py-1.5 rounded-xl">
+                            ✨ 不拘（簡約領圈）
+                        </button>
                     </div>
                 </div>
 
@@ -589,7 +585,7 @@
         </div>
     </div>
 
-    <!-- ==================== 彈窗 3：店員登入（含管理員一鍵快速登入按鈕） ==================== -->
+    <!-- ==================== 彈窗 3：店員登入 ==================== -->
     <div x-show="activeModal === 'adminLogin'" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
         <div @click.away="activeModal = null" class="bg-white w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl">
             <div class="bg-espresso-900 text-cream-50 p-5 text-center">
@@ -601,7 +597,6 @@
                 <input type="password" x-model="staffLoginPassword" placeholder="登入密碼 (cafe1234)" class="w-full bg-cream-50 border border-cream-300 rounded-xl px-3.5 py-2.5">
                 <p x-show="staffLoginError" x-text="staffLoginError" class="text-red-600 font-bold"></p>
                 <button type="submit" class="w-full py-2.5 rounded-xl bg-espresso-900 text-cream-50 font-bold">登入中控室</button>
-                <!-- 恢復管理員快速登入按鈕 -->
                 <button type="button" @click="quickAdminLogin()"
                         class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold flex items-center justify-center gap-1.5 shadow">
                     <i data-lucide="zap" class="w-4 h-4"></i>
@@ -626,7 +621,6 @@
             </div>
 
             <div class="p-4 overflow-y-auto space-y-3 text-xs">
-                <!-- 內用入座桌位管理：客人離開時點擊「讓出空位」，人物會走回碼頭搭船離開，空位立即釋出 -->
                 <div class="bg-white rounded-2xl p-3.5 border border-cream-200 space-y-2 shadow-xs">
                     <div class="flex justify-between items-center border-b border-cream-100 pb-2">
                         <span class="font-extrabold text-espresso-900 flex items-center gap-1.5">
@@ -674,7 +668,6 @@
                             </template>
                         </div>
                         <div class="pt-1 flex gap-2">
-                            <!-- 內用訂單流程 -->
                             <button x-show="ord.orderMode === 'dine-in' && ord.status === 'pending'" @click="dispatchOrderToGuest(ord.orderNum)"
                                     class="flex-1 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">
                                 🛎️ 完成製作，送出餐點並通知客人確認
@@ -682,7 +675,6 @@
                             <div x-show="ord.orderMode === 'dine-in' && ord.status === 'awaiting_confirm'" class="flex-1 py-2 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 font-bold text-center">
                                 ⏳ 已送達，等待客人點擊確認按鈕...
                             </div>
-                            <!-- 外帶訂單流程：製作完成後直接掃描客人取餐 QR 完成訂單 -->
                             <button x-show="ord.orderMode === 'takeout' && ord.status !== 'completed'" @click="scanTakeoutQRComplete(ord.orderNum)"
                                     class="flex-1 py-2 rounded-xl bg-ocean-700 hover:bg-ocean-500 text-white font-bold flex items-center justify-center gap-1.5">
                                 <i data-lucide="qr-code" class="w-4 h-4"></i>
@@ -698,7 +690,7 @@
         </div>
     </div>
 
-    <!-- ==================== 彈窗 5：庭園星光許願樹評價（評價數＝樹上星星數） ==================== -->
+    <!-- ==================== 彈窗 5：庭園星光許願樹評價 ==================== -->
     <div x-show="activeModal === 'reviews'" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
         <div @click.away="activeModal = null" class="bg-cream-100 w-full max-w-md rounded-3xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
             <div class="bg-forest-700 text-white p-4 flex justify-between items-center">
@@ -749,7 +741,6 @@
             </div>
 
             <div class="p-4 overflow-y-auto space-y-3.5 text-xs">
-                <!-- 訂單明細摘要 -->
                 <div class="bg-cream-50 rounded-2xl p-3 border border-cream-200 space-y-1.5">
                     <div class="font-bold text-espresso-900 border-b border-cream-200 pb-1.5 flex justify-between">
                         <span>結帳餐點明細</span>
@@ -765,7 +756,6 @@
                          x-text="'預約取餐：' + takeoutForm.pickupDate + ' ' + takeoutForm.pickupTime"></div>
                 </div>
 
-                <!-- 付款方式選擇（內用/外帶皆支援） -->
                 <div class="space-y-1.5">
                     <label class="block font-bold text-espresso-900">1. 選擇付款方式</label>
                     <div class="grid grid-cols-3 gap-2">
@@ -780,7 +770,6 @@
                     </div>
                 </div>
 
-                <!-- 電子發票 / 載具選項 -->
                 <div class="space-y-1.5">
                     <label class="block font-bold text-espresso-900">2. 發票開立方式</label>
                     <div class="grid grid-cols-3 gap-1.5">
@@ -792,7 +781,6 @@
                     <input x-show="checkoutForm.invoiceType === '公司統編'" type="text" x-model.trim="checkoutForm.taxId" maxlength="8" placeholder="請輸入 8 碼統一編號" class="w-full bg-cream-50 border border-cream-300 rounded-lg px-2.5 py-2">
                 </div>
 
-                <!-- 應付總金額 -->
                 <div class="bg-amber-50 border border-amber-300 rounded-2xl p-3 flex justify-between items-center">
                     <span class="font-bold text-espresso-900">應付總金額（免收服務費）</span>
                     <span class="text-lg font-extrabold text-terracotta" x-text="'NT$ ' + currentCartTotal"></span>
@@ -816,13 +804,13 @@
     </div>
 
     <script>
-        // ==================== 3D 濱海群島引擎（修正人物防消失/防下沉＋許願樹星光連動） ====================
+        // ==================== 3D 濱海群島引擎 ====================
         const Archipelago3DEngine = {
             scene: null, camera: null, renderer: null, appRef: null,
             clock: new THREE.Clock(),
             clickableMeshes: [],
             ambientLight: null, sunLight: null, hemiLight: null,
-            waterMesh: null, clouds: [], seagulls: [],
+            waterMesh: null, clouds: [],
             ferryGroup: null, ferryArrivalTimer: 0,
             staffNPCs: [], guestCharacters: [],
             pairingLinesGroup: null, routeGroup: null, routePulseMeshes: [],
@@ -833,7 +821,7 @@
             targetLookAt: new THREE.Vector3(0, 1.0, 1.5),
             desiredSpherical: { theta: 0.42, phi: 0.94, radius: 42 },
             desiredLookAt: new THREE.Vector3(0, 1.0, 1.5),
-            isDragging: false, prevPointer: { x: 0, y: 0 }, dragMoved: false,
+            isDragging: false, dragButton: 0, prevPointer: { x: 0, y: 0 }, dragMoved: false,
 
             islandsConfig: [
                 { id: 'seating', label: '海景木屋座位島', sub: '吧檯 • 甜蜜雙排 • 沙發區', icon: 'utensils', pos: new THREE.Vector3(0, 0, 0), radius: 9.2, pinOffsetY: 5.2 },
@@ -888,7 +876,6 @@
                 this.animate();
             },
 
-            // 安全地表高度計算：確保所有晴天娃娃人物永遠踩在島嶼或跨海棧橋上方，絕不沉入海底
             getSafeSurfaceY(x, z) {
                 let maxY = 0.56;
                 for (const isl of this.islandsConfig) {
@@ -925,7 +912,6 @@
                 this.waterMesh.receiveShadow = true;
                 this.scene.add(this.waterMesh);
 
-                // 漂浮低多邊形雲朵
                 const cloudMat = new THREE.MeshStandardMaterial({ color: '#EFE9DC', roughness: 0.95, flatShading: true });
                 for (let i = 0; i < 8; i++) {
                     const g = new THREE.Group();
@@ -954,7 +940,6 @@
                 grass.receiveShadow = true;
                 group.add(sand, grass);
 
-                // 島嶼邊緣大量低多邊形綠植（椰子樹、圓冠闊葉樹、灌木叢）
                 const leafMat = new THREE.MeshStandardMaterial({ color: '#366E41', roughness: 0.85, flatShading: true });
                 const brightLeafMat = new THREE.MeshStandardMaterial({ color: '#4F8C50', roughness: 0.85, flatShading: true });
                 const trunkMat = new THREE.MeshStandardMaterial({ color: '#785037', roughness: 0.9, flatShading: true });
@@ -986,7 +971,6 @@
                 if (totalDist <= 0.001) return;
                 dir.normalize();
 
-                // 橋樑起點與終點剛好停在兩側島嶼邊緣（略微內縮 0.25 讓木板自然銜接草地邊緣，不延伸進島內陸地）
                 const startOffset = r1 > 0 ? Math.max(0, r1 - 0.25) : 0;
                 const endOffset = r2 > 0 ? Math.max(0, r2 - 0.25) : 0;
                 const startPt = p1.clone().addScaledVector(dir, startOffset);
@@ -1026,14 +1010,12 @@
                     isl.traverse(m => { if (m.isMesh) { m.userData.islandId = cfg.id; this.clickableMeshes.push(m); } });
                 });
 
-                // 跨海木棧橋連接中央島與周邊島嶼（接到島嶼邊緣即止）
                 const centerIsl = this.islandsConfig[0];
                 for (let i = 1; i < this.islandsConfig.length; i++) {
                     const targetIsl = this.islandsConfig[i];
                     this.createWoodenBridge(centerIsl.pos, targetIsl.pos, centerIsl.radius, targetIsl.radius);
                 }
 
-                // 結帳島 (takeout) 與 許願樹島 (reviews) 各新增一座橋連接至中控島 (admin)
                 const takeoutIsl = this.islandsConfig.find(i => i.id === 'takeout');
                 const reviewsIsl = this.islandsConfig.find(i => i.id === 'reviews');
                 const adminIsl = this.islandsConfig.find(i => i.id === 'admin');
@@ -1044,12 +1026,11 @@
                     this.createWoodenBridge(reviewsIsl.pos, adminIsl.pos, reviewsIsl.radius, adminIsl.radius);
                 }
 
-                // 南側登島接駁碼頭棧橋（從中控島南緣延伸至碼頭）
                 this.createWoodenBridge(adminIsl.pos, new THREE.Vector3(0, 0, 24.5), adminIsl.radius, 0);
 
-                // 中央座位島三大分區：吧檯區(1人)、甜蜜雙排區(2人)、沙發走道區(4/6人)
-                const barCounter = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.9, 0.9), darkWoodMat);
-                barCounter.position.set(0, 1.0, -5.3);
+                // 中央座位島吧檯（留出充足距離避免椅子與人物穿模）
+                const barCounter = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.9, 0.8), darkWoodMat);
+                barCounter.position.set(0, 1.0, -5.55);
                 barCounter.castShadow = true;
                 this.scene.add(barCounter);
 
@@ -1059,39 +1040,58 @@
                     tGroup.rotation.y = tCfg.rotY;
 
                     const w = tCfg.capacity === 6 ? 2.4 : (tCfg.capacity === 4 ? 1.6 : 1.05);
-                    const d = tCfg.capacity === 1 ? 0.65 : 1.05;
+                    const d = tCfg.capacity === 1 ? 0.55 : 1.05;
                     const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), woodMat);
-                    top.position.y = 0.75;
+                    top.position.y = 0.78;
                     top.castShadow = true;
-                    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.75, 6), darkWoodMat);
-                    leg.position.y = 0.37;
+                    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.78, 6), darkWoodMat);
+                    leg.position.y = 0.39;
                     tGroup.add(top, leg);
 
-                    // 依容量生成對應椅子/沙發與座位座標
-                    tCfg.seatOffsets = [];
+                    // 無穿模座位座標：吧檯椅子往後移至 z=0.45，座墊高 0.48，人物坐於椅墊頂面且面向吧檯
+                    tCfg.seatSlots = [];
                     if (tCfg.capacity === 1) {
-                        tCfg.seatOffsets.push(new THREE.Vector3(0, 0, 0));
+                        const stoolSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.3, 0.1, 12), terraMat);
+                        stoolSeat.position.set(0, 0.45, 0.46);
+                        const stoolPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.42, 8), darkWoodMat);
+                        stoolPole.position.set(0, 0.21, 0.46);
+                        const stoolBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.04, 10), darkWoodMat);
+                        stoolBase.position.set(0, 0.02, 0.46);
+                        const footRing = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.02, 6, 12), darkWoodMat);
+                        footRing.rotation.x = Math.PI / 2;
+                        footRing.position.set(0, 0.16, 0.46);
+                        tGroup.add(stoolSeat, stoolPole, stoolBase, footRing);
+                        tCfg.seatSlots.push({ offset: new THREE.Vector3(0, 0.50, 0.46), localYaw: Math.PI });
                     } else if (tCfg.capacity === 2) {
-                        tCfg.seatOffsets.push(new THREE.Vector3(0, 0, -0.78), new THREE.Vector3(0, 0, 0.78));
-                        [-0.78, 0.78].forEach(zOff => {
-                            const ch = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 0.5), terraMat);
-                            ch.position.set(0, 0.22, zOff);
-                            tGroup.add(ch);
+                        [-1.02, 1.02].forEach(zOff => {
+                            const ch = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.56), terraMat);
+                            ch.position.set(0, 0.21, zOff);
+                            const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.36, 0.1), terraMat);
+                            backrest.position.set(0, 0.52, zOff + (zOff < 0 ? -0.23 : 0.23));
+                            tGroup.add(ch, backrest);
+                            tCfg.seatSlots.push({ offset: new THREE.Vector3(0, 0.42, zOff), localYaw: zOff < 0 ? 0 : Math.PI });
                         });
                     } else if (tCfg.capacity === 4) {
-                        tCfg.seatOffsets.push(new THREE.Vector3(-0.45, 0, -0.82), new THREE.Vector3(0.45, 0, -0.82), new THREE.Vector3(-0.45, 0, 0.82), new THREE.Vector3(0.45, 0, 0.82));
-                        [-0.82, 0.82].forEach(zOff => {
-                            const sofa = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.55), terraMat);
-                            sofa.position.set(0, 0.25, zOff);
-                            tGroup.add(sofa);
+                        [-1.06, 1.06].forEach(zOff => {
+                            const sofa = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.44, 0.62), terraMat);
+                            sofa.position.set(0, 0.22, zOff);
+                            const backrest = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.38, 0.12), terraMat);
+                            backrest.position.set(0, 0.54, zOff + (zOff < 0 ? -0.25 : 0.25));
+                            tGroup.add(sofa, backrest);
+                            [-0.48, 0.48].forEach(xOff => {
+                                tCfg.seatSlots.push({ offset: new THREE.Vector3(xOff, 0.44, zOff), localYaw: zOff < 0 ? 0 : Math.PI });
+                            });
                         });
                     } else {
-                        tCfg.seatOffsets.push(new THREE.Vector3(-0.7, 0, -0.85), new THREE.Vector3(0, 0, -0.85), new THREE.Vector3(0.7, 0, -0.85),
-                                             new THREE.Vector3(-0.7, 0, 0.85), new THREE.Vector3(0, 0, 0.85), new THREE.Vector3(0.7, 0, 0.85));
-                        [-0.85, 0.85].forEach(zOff => {
-                            const sofa = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.52, 0.58), amberMat);
-                            sofa.position.set(0, 0.26, zOff);
-                            tGroup.add(sofa);
+                        [-1.12, 1.12].forEach(zOff => {
+                            const sofa = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.46, 0.64), amberMat);
+                            sofa.position.set(0, 0.23, zOff);
+                            const backrest = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.4, 0.12), amberMat);
+                            backrest.position.set(0, 0.56, zOff + (zOff < 0 ? -0.26 : 0.26));
+                            tGroup.add(sofa, backrest);
+                            [-0.82, 0, 0.82].forEach(xOff => {
+                                tCfg.seatSlots.push({ offset: new THREE.Vector3(xOff, 0.46, zOff), localYaw: zOff < 0 ? 0 : Math.PI });
+                            });
                         });
                     }
 
@@ -1099,7 +1099,6 @@
                     this.scene.add(tGroup);
                 });
 
-                // 各小島專屬主題工作台與器具建模（取代原本的房子）
                 const steelMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.35, metalness: 0.4, flatShading: true });
                 const darkSteelMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.3, flatShading: true });
                 const glassMat = new THREE.MeshStandardMaterial({ color: '#BAE6FD', roughness: 0.2, transparent: true, opacity: 0.72, flatShading: true });
@@ -1123,7 +1122,6 @@
 
                 this.islandsConfig.slice(1).forEach(cfg => {
                     if (cfg.id === 'reviews') {
-                        // 庭園星光許願樹島
                         const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.75, 2.8, 7), woodMat);
                         trunk.position.set(cfg.pos.x, 1.9, cfg.pos.z);
                         const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.3, 1),
@@ -1140,42 +1138,29 @@
                     station.position.set(cfg.pos.x, 0.55, cfg.pos.z);
 
                     if (cfg.id === 'coffee') {
-                        // 精品手沖咖啡島：咖啡吧台 + 義式濃縮咖啡機 + 磨豆機 + 手沖壺與咖啡杯
                         const table = makeCounterTable(3.0, 1.35, 0.86, darkWoodMat);
                         station.add(table);
-
-                        // 義式雙孔咖啡機
                         const machine = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.65), steelMat);
                         machine.position.set(-0.65, 1.28, -0.05);
-                        machine.castShadow = true;
                         const machineTop = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.08, 0.58), terraMat);
                         machineTop.position.set(-0.65, 1.66, -0.05);
                         const brewHead = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.14, 8), darkSteelMat);
                         brewHead.position.set(-0.65, 1.18, 0.28);
-
-                        // 電動磨豆機與豆倉
                         const grinder = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.45, 0.36), darkSteelMat);
                         grinder.position.set(0.15, 1.14, -0.1);
                         const hopper = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.38, 8), glassMat);
                         hopper.rotation.x = Math.PI;
                         hopper.position.set(0.15, 1.54, -0.1);
-
-                        // 手沖細口壺與馬克杯
                         const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.18, 0.28, 8), goldMat);
                         kettle.position.set(0.75, 1.06, 0.1);
                         const cup1 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.16, 8), creamMat);
                         cup1.position.set(1.12, 1.0, 0.18);
                         const cup2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.16, 8), terraMat);
                         cup2.position.set(-0.65, 1.0, 0.28);
-
                         station.add(machine, machineTop, brewHead, grinder, hopper, kettle, cup1, cup2);
-
                     } else if (cfg.id === 'tea') {
-                        // 日月潭茶韻茶屋島：原木茶席桌 + 煮茶陶爐茶壺 + 茶葉罐 + 抹茶碗與茶筅
                         const table = makeCounterTable(3.0, 1.35, 0.84, woodMat);
                         station.add(table);
-
-                        // 紅泥煮茶爐與黑鐵茶壺
                         const stove = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.26, 8), terraMat);
                         stove.position.set(-0.75, 1.03, 0);
                         const teapot = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 7), darkSteelMat);
@@ -1184,32 +1169,22 @@
                         const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 0.28, 6), darkSteelMat);
                         spout.rotation.z = -0.7;
                         spout.position.set(-0.48, 1.38, 0);
-
-                        // 兩罐茶葉罐（紅玉紅茶 / 靜岡抹茶）
                         const caddy1 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.42, 8), leafTeaMat);
                         caddy1.position.set(0.05, 1.11, -0.18);
                         const caddy2 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.38, 8), amberMat);
                         caddy2.position.set(0.48, 1.09, -0.18);
-
-                        // 抹茶碗與茶杯組
                         const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.13, 0.18, 8), leafTeaMat);
                         bowl.position.set(0.28, 0.99, 0.26);
                         const teacup1 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.14, 8), creamMat);
                         teacup1.position.set(0.92, 0.97, 0.15);
                         const teacup2 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.14, 8), creamMat);
                         teacup2.position.set(1.16, 0.97, -0.05);
-
                         station.add(stove, teapot, spout, caddy1, caddy2, bowl, teacup1, teacup2);
-
                     } else if (cfg.id === 'brunch') {
-                        // 內用早午餐廚房島：不鏽鋼料理台 + 雙口瓦斯煎爐 + 平底煎鍋荷包蛋 + 砧板法式吐司
                         const table = makeCounterTable(3.1, 1.4, 0.86, steelMat);
                         station.add(table);
-
-                        // 雙口爐台
                         const range = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.22, 0.78), darkSteelMat);
                         range.position.set(-0.68, 1.03, -0.05);
-                        // 平底鍋與煎蛋
                         const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.08, 10), darkSteelMat);
                         pan.position.set(-0.92, 1.18, 0.02);
                         const panHandle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.42), woodMat);
@@ -1218,27 +1193,18 @@
                         eggWhite.position.set(-0.92, 1.23, 0.02);
                         const eggYolk = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), goldMat);
                         eggYolk.position.set(-0.92, 1.25, 0.02);
-
-                        // 湯鍋
                         const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.28, 10), steelMat);
                         pot.position.set(-0.35, 1.28, -0.12);
-
-                        // 木質砧板與早午餐餐盤
                         const board = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.06, 0.52), woodMat);
                         board.position.set(0.55, 0.95, 0.08);
                         const toast = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.28), amberMat);
                         toast.position.set(0.42, 1.03, 0.08);
                         const salad = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), leafTeaMat);
                         salad.position.set(0.74, 1.04, 0.06);
-
                         station.add(range, pan, panHandle, eggWhite, eggYolk, pot, board, toast, salad);
-
                     } else if (cfg.id === 'desserts') {
-                        // 輕食與甜點櫃島：甜點展示台 + 玻璃冷藏甜點櫃 + 多層點心架 + 可頌與焦糖布丁
                         const table = makeCounterTable(3.0, 1.35, 0.84, creamMat);
                         station.add(table);
-
-                        // 透明玻璃甜點冷藏櫃
                         const showcase = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.78, 0.78), glassMat);
                         showcase.position.set(-0.58, 1.29, -0.05);
                         const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.04, 0.68), steelMat);
@@ -1250,8 +1216,6 @@
                         const croissant = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.06, 6, 8, Math.PI), amberMat);
                         croissant.rotation.x = Math.PI / 2;
                         croissant.position.set(-0.58, 1.35, 0.02);
-
-                        // 雙層下午茶點心盤架
                         const standPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.65, 6), goldMat);
                         standPole.position.set(0.72, 1.22, 0.05);
                         const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 10), creamMat);
@@ -1260,15 +1224,10 @@
                         tier2.position.set(0.72, 1.38, 0.05);
                         const berryTart = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.09, 8), pinkMat);
                         berryTart.position.set(0.72, 1.44, 0.05);
-
                         station.add(showcase, shelf, pudding1, pudding2, croissant, standPole, tier1, tier2, berryTart);
-
                     } else if (cfg.id === 'cake') {
-                        // 慶生蛋糕預約工坊：烘焙裱花台 + 旋轉裱花盤與雙層草莓慶生蛋糕 + 烤箱與擀麵棍
                         const table = makeCounterTable(3.1, 1.4, 0.84, woodMat);
                         station.add(table);
-
-                        // 裱花轉盤與雙層草莓千層慶生蛋糕
                         const turntable = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.42, 0.1, 12), steelMat);
                         turntable.position.set(-0.15, 0.95, 0.08);
                         const cakeBase = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.28, 12), creamMat);
@@ -1277,27 +1236,18 @@
                         cakeTop.position.set(-0.15, 1.39, 0.08);
                         const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.18, 6), goldMat);
                         candle.position.set(-0.15, 1.58, 0.08);
-
-                        // 烘焙烤箱
                         const oven = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.68, 0.68), terraMat);
                         oven.position.set(-1.0, 1.24, -0.1);
                         const ovenDoor = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 0.05), darkSteelMat);
                         ovenDoor.position.set(-1.0, 1.22, 0.25);
-
-                        // 禮盒與鮮奶油擠花袋
                         const cakeBox = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.36, 0.55), creamMat);
                         cakeBox.position.set(0.88, 1.08, -0.05);
                         const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.06, 0.12), terraMat);
                         ribbon.position.set(0.88, 1.27, -0.05);
-
                         station.add(turntable, cakeBase, cakeTop, candle, oven, ovenDoor, cakeBox, ribbon);
-
                     } else if (cfg.id === 'takeout') {
-                        // 濱海取貨結帳驛站：收銀櫃台 + POS 觸控收銀機 + 外帶牛皮紙袋與外帶杯架
                         const table = makeCounterTable(3.0, 1.35, 0.86, woodMat);
                         station.add(table);
-
-                        // POS 結帳機與刷卡機
                         const posStand = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.22), darkSteelMat);
                         posStand.position.set(-0.72, 1.05, 0);
                         const posScreen = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.38, 0.06), darkSteelMat);
@@ -1306,41 +1256,30 @@
                         const posFace = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.3, 0.02), screenMat);
                         posFace.rotation.x = -0.25;
                         posFace.position.set(-0.72, 1.28, 0.075);
-
-                        // 外帶牛皮紙袋與手提咖啡杯組
                         const bag1 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.46, 0.26), amberMat);
                         bag1.position.set(0.25, 1.15, -0.05);
                         const bag2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.24), terraMat);
                         bag2.position.set(0.72, 1.13, 0.05);
                         const togoCup = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.22, 8), creamMat);
                         togoCup.position.set(1.12, 1.03, 0.15);
-
                         station.add(posStand, posScreen, posFace, bag1, bag2, togoCup);
-
                     } else if (cfg.id === 'admin') {
-                        // 閣樓營運中控島：營運指揮桌 + 雙螢幕出餐監控主機 + 訂單看板與對講機
                         const table = makeCounterTable(2.9, 1.3, 0.84, darkWoodMat);
                         station.add(table);
-
-                        // 雙螢幕中控監控台
                         const mon1 = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.06), darkSteelMat);
                         mon1.position.set(-0.45, 1.24, -0.1);
                         mon1.rotation.y = 0.22;
                         const mon1Scr = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.36, 0.02), screenMat);
                         mon1Scr.position.set(-0.44, 1.24, -0.065);
                         mon1Scr.rotation.y = 0.22;
-
                         const mon2 = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.06), darkSteelMat);
                         mon2.position.set(0.35, 1.24, -0.1);
                         mon2.rotation.y = -0.22;
                         const mon2Scr = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.36, 0.02), screenMat);
                         mon2Scr.position.set(0.34, 1.24, -0.065);
                         mon2Scr.rotation.y = -0.22;
-
-                        // 桌邊小立牌與對講呼叫器
                         const bell = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), goldMat);
                         bell.position.set(0.95, 0.96, 0.18);
-
                         station.add(mon1, mon1Scr, mon2, mon2Scr, bell);
                     }
 
@@ -1349,7 +1288,6 @@
                 });
             },
 
-            // ==================== 許願樹星光連動：評價數 = 樹上星星數 ====================
             buildWishingTreeStars() {
                 if (this.wishingStarsGroup) this.scene.remove(this.wishingStarsGroup);
                 this.wishingStarsGroup = new THREE.Group();
@@ -1377,49 +1315,70 @@
                 this.scene.add(this.wishingStarsGroup);
             },
 
-            // ==================== 晴天娃娃（Teru Teru Bozu）3D 建模（關閉視錐剔除防消失） ====================
-            createTeruBozuCharacter({ outfitColor = '#FFFFFF', ribbonColor = '#C86D51', isStaff = false }) {
+            // 建立立體蝴蝶結元件（女生頭頂 / 男生脖子領結）
+            createBowMesh(ribbonMat, scale = 1.0) {
+                const bowGroup = new THREE.Group();
+                const leftWing = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.18, 6), ribbonMat);
+                leftWing.rotation.z = -Math.PI / 2;
+                leftWing.position.x = -0.09;
+                const rightWing = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.18, 6), ribbonMat);
+                rightWing.rotation.z = Math.PI / 2;
+                rightWing.position.x = 0.09;
+                const knot = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), ribbonMat);
+                bowGroup.add(leftWing, rightWing, knot);
+                bowGroup.scale.setScalar(scale);
+                return bowGroup;
+            },
+
+            createTeruBozuCharacter({ outfitColor = '#FFFFFF', ribbonColor = '#C86D51', gender = 'neutral', isStaff = false }) {
                 const group = new THREE.Group();
                 const headMat = new THREE.MeshStandardMaterial({ color: '#F5EFE4', roughness: 0.58, flatShading: true });
                 const bodyMat = new THREE.MeshStandardMaterial({ color: outfitColor, roughness: 0.55, flatShading: true });
-                const ribbonMat = new THREE.MeshStandardMaterial({ color: ribbonColor, roughness: 0.5, flatShading: true });
+                const ribbonMat = new THREE.MeshStandardMaterial({ color: ribbonColor, roughness: 0.45, flatShading: true });
                 const eyeMat = new THREE.MeshStandardMaterial({ color: '#2A1C13', roughness: 0.3 });
                 const blushMat = new THREE.MeshStandardMaterial({ color: '#F48FB1', roughness: 0.6 });
 
-                // 三角形晴天娃娃斗篷身體（底部貼齊 y=0）
-                const body = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.92, 10), bodyMat);
-                body.position.y = 0.46;
+                const body = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.88, 10), bodyMat);
+                body.position.y = 0.44;
                 body.castShadow = true;
 
-                // 領結緞帶
-                const collar = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.055, 6, 12), ribbonMat);
+                const collar = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.05, 6, 12), ribbonMat);
                 collar.rotation.x = Math.PI / 2;
-                collar.position.y = 0.88;
+                collar.position.y = 0.86;
 
-                // 圓滾滾晴天娃娃頭部
-                const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), headMat);
-                head.position.y = 1.18;
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.31, 14, 12), headMat);
+                head.position.y = 1.15;
                 head.castShadow = true;
 
-                // 豆豆眼與腮紅
                 [-0.1, 0.1].forEach(ex => {
-                    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), eyeMat);
-                    eye.position.set(ex, 1.2, 0.29);
-                    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), blushMat);
+                    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), eyeMat);
+                    eye.position.set(ex, 1.17, 0.28);
+                    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), blushMat);
                     blush.scale.set(1.2, 0.7, 0.4);
-                    blush.position.set(ex * 1.65, 1.13, 0.28);
+                    blush.position.set(ex * 1.65, 1.11, 0.27);
                     group.add(eye, blush);
                 });
 
                 group.add(body, collar, head);
 
+                // 性別差異：女生蝴蝶結在頭上，男生蝴蝶結在脖子上
+                if (!isStaff && gender === 'female') {
+                    const headBow = this.createBowMesh(ribbonMat, 1.15);
+                    headBow.position.set(0.16, 1.44, 0.06);
+                    headBow.rotation.z = -0.32;
+                    group.add(headBow);
+                } else if (!isStaff && gender === 'male') {
+                    const neckBow = this.createBowMesh(ribbonMat, 0.92);
+                    neckBow.position.set(0, 0.86, 0.21);
+                    group.add(neckBow);
+                }
+
                 if (isStaff) {
                     const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.22, 8), ribbonMat);
-                    hat.position.y = 1.52;
+                    hat.position.y = 1.48;
                     group.add(hat);
                 }
 
-                // 關鍵修正：關閉視錐體誤判剔除，避免人物移動時突然消失
                 group.traverse(obj => { obj.frustumCulled = false; });
                 return group;
             },
@@ -1446,7 +1405,6 @@
             pickRandomIslandRoamPoint(islandId) {
                 const isl = this.islandsConfig.find(i => i.id === islandId);
                 if (!isl) return new THREE.Vector3(0, 0.56, 0);
-                // 在各自島嶼草地範圍內隨機選點，並避開正中央工作台區域 (半徑 1.8 ~ radius - 1.35)
                 const angle = Math.random() * Math.PI * 2;
                 const minR = 1.85;
                 const maxR = Math.max(minR + 0.5, isl.radius - 1.35);
@@ -1503,7 +1461,6 @@
                 }
             },
 
-            // ==================== 真實客人晴天娃娃登島並沿棧橋走到專屬座位 ====================
             spawnGuestGroupCharacters(guestGroup) {
                 const tbl = this.tablesConfig.find(t => t.id === guestGroup.tableId);
                 if (!tbl) return;
@@ -1513,16 +1470,24 @@
                 const centerHub = new THREE.Vector3(0, 0.56, 0);
 
                 for (let m = 0; m < guestGroup.partySize; m++) {
-                    const offset = tbl.seatOffsets[m] || new THREE.Vector3(0, 0, 0);
-                    const rotatedOffset = offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), tbl.rotY);
-                    const seatWorldPos = new THREE.Vector3(tbl.pos.x + rotatedOffset.x, 0.56, tbl.pos.z + rotatedOffset.z);
+                    const slot = tbl.seatSlots[m] || { offset: new THREE.Vector3(0, 0.45, 0), localYaw: 0 };
+                    const rotatedOffset = slot.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), tbl.rotY);
+                    const seatBaseY = 0.56 + slot.offset.y;
+                    const seatWorldPos = new THREE.Vector3(tbl.pos.x + rotatedOffset.x, seatBaseY, tbl.pos.z + rotatedOffset.z);
+                    const facingYaw = tbl.rotY + slot.localYaw;
+
+                    const approachLocal = new THREE.Vector3(slot.offset.x * 1.15, 0, slot.offset.z * 1.65);
+                    const approachRotated = approachLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), tbl.rotY);
+                    const approachWorldPos = new THREE.Vector3(tbl.pos.x + approachRotated.x, 0.56, tbl.pos.z + approachRotated.z);
 
                     const charMesh = this.createTeruBozuCharacter({
                         outfitColor: guestGroup.outfitColor,
                         ribbonColor: guestGroup.ribbonColor,
+                        gender: guestGroup.gender || 'neutral',
                         isStaff: false
                     });
-                    charMesh.scale.setScalar(m === 0 ? 0.96 : 0.88);
+                    const s = m === 0 ? 0.88 : 0.83;
+                    charMesh.scale.set(s * 0.86, s, s * 0.86);
 
                     const startOffset = new THREE.Vector3((m - (guestGroup.partySize - 1) / 2) * 0.45, 0, 0);
                     charMesh.position.copy(dockStart).add(startOffset);
@@ -1537,11 +1502,14 @@
                             dockStart.clone().add(startOffset),
                             adminHub.clone().add(startOffset),
                             centerHub.clone(),
+                            approachWorldPos,
                             seatWorldPos
                         ],
                         wpIdx: 0,
                         speed: 3.8,
                         phase: m * 0.7,
+                        seatBaseY,
+                        facingYaw,
                         seated: false,
                         leaving: false
                     });
@@ -1553,7 +1521,6 @@
                 const adminHub = new THREE.Vector3(0, 0.56, 19.5);
                 const centerHub = new THREE.Vector3(0, 0.56, 0);
 
-                // 移除該組客人的桌面點擊判定
                 this.guestCharacters.forEach((gc, idx) => {
                     if (gc.guestId === guestId && !gc.leaving) {
                         gc.leaving = true;
@@ -1664,7 +1631,6 @@
                     if (Math.hypot(dx, dy) > 4) this.dragMoved = true;
                     this.prevPointer = { x: e.clientX, y: e.clientY };
                     if (this.dragButton === 2 || e.buttons === 2) {
-                        // 右鍵拖曳：沿畫面水平與前後方向平移鏡頭
                         const panSpeed = this.desiredSpherical.radius * 0.0014;
                         const theta = this.spherical.theta;
                         const rightX = Math.cos(theta);
@@ -1674,7 +1640,6 @@
                         this.desiredLookAt.x = Math.max(-32, Math.min(32, this.desiredLookAt.x - dx * panSpeed * rightX + dy * panSpeed * forwardX));
                         this.desiredLookAt.z = Math.max(-32, Math.min(32, this.desiredLookAt.z - dx * panSpeed * rightZ + dy * panSpeed * forwardZ));
                     } else {
-                        // 左鍵拖曳：旋轉視角
                         this.desiredSpherical.theta -= dx * 0.006;
                         this.desiredSpherical.phi = Math.max(0.32, Math.min(1.38, this.desiredSpherical.phi - dy * 0.005));
                     }
@@ -1722,7 +1687,6 @@
                 const dt = Math.min(this.clock.getDelta(), 0.05);
                 const t = this.clock.getElapsedTime();
 
-                // 海浪與雲朵
                 if (this.waterMesh) {
                     const posAttr = this.waterMesh.geometry.attributes.position;
                     for (let i = 0; i < posAttr.count; i++) {
@@ -1735,13 +1699,11 @@
                     if (c.position.x > 55) c.position.x = -55;
                 });
 
-                // 許願樹星光旋轉
                 this.wishingStars.forEach(s => {
                     s.mesh.rotation.y += dt * 1.8;
                     s.mesh.scale.setScalar(0.9 + Math.sin(t * 3 + s.phase) * 0.15);
                 });
 
-                // 接駁木船靠岸波動
                 if (this.ferryGroup) {
                     if (this.ferryArrivalTimer > 0) {
                         this.ferryArrivalTimer -= dt;
@@ -1752,7 +1714,6 @@
                     this.ferryGroup.position.y = -0.32 + Math.sin(t * 2.2) * 0.06;
                 }
 
-                // 店員 NPC 移動（各廚房/功能島店員在各自島上隨機走動，巡場員負責跨島送餐）
                 this.staffNPCs.forEach(npc => {
                     if (npc.isServer) {
                         const target = (npc.deliveryTimer > 0 && npc.deliveryTarget) ? npc.deliveryTarget : npc.path[npc.wpIndex];
@@ -1772,10 +1733,8 @@
                         return;
                     }
 
-                    // 各功能島專屬店員：在各自島嶼範圍內隨機移動與短暫駐足料理
                     if (npc.idleTimer > 0) {
                         npc.idleTimer -= dt;
-                        // 駐足時朝向島嶼中央工作台料理
                         const isl = this.islandsConfig.find(i => i.id === npc.islandId);
                         if (isl) {
                             const lookAngle = Math.atan2(isl.pos.x - npc.mesh.position.x, isl.pos.z - npc.mesh.position.z);
@@ -1799,7 +1758,6 @@
                     }
                 });
 
-                // 登島客人晴天娃娃沿棧橋走到指定座位；離席時沿原路走回接駁船登船離開
                 for (let i = this.guestCharacters.length - 1; i >= 0; i--) {
                     const gc = this.guestCharacters[i];
                     const wp = gc.waypoints[gc.wpIdx];
@@ -1815,7 +1773,6 @@
                     } else if (gc.wpIdx < gc.waypoints.length - 1) {
                         gc.wpIdx++;
                     } else if (gc.leaving) {
-                        // 已走到碼頭上船離開，移除 3D 模型與點擊參考
                         gc.mesh.traverse(ch => {
                             if (ch.isMesh) {
                                 const cIdx = this.clickableMeshes.indexOf(ch);
@@ -1826,11 +1783,14 @@
                         this.guestCharacters.splice(i, 1);
                     } else {
                         gc.seated = true;
-                        gc.mesh.position.y = 0.56 + Math.sin(t * 2.4 + gc.phase) * 0.03;
+                        let diff = gc.facingYaw - gc.mesh.rotation.y;
+                        while (diff > Math.PI) diff -= Math.PI * 2;
+                        while (diff < -Math.PI) diff += Math.PI * 2;
+                        gc.mesh.rotation.y += diff * Math.min(1, dt * 8);
+                        gc.mesh.position.y = gc.seatBaseY + Math.sin(t * 2.4 + gc.phase) * 0.015;
                     }
                 }
 
-                // 更新懸浮名牌螢幕投影
                 if (this.appRef) {
                     if (this.ferryGroup) {
                         const fScr = this.projectToScreen(this.ferryGroup.position.clone().add(new THREE.Vector3(0, 1.8, 0)));
@@ -1858,7 +1818,6 @@
                         });
                 }
 
-                // 平滑運鏡
                 this.spherical.theta = THREE.MathUtils.lerp(this.spherical.theta, this.desiredSpherical.theta, dt * 5);
                 this.spherical.phi = THREE.MathUtils.lerp(this.spherical.phi, this.desiredSpherical.phi, dt * 5);
                 this.spherical.radius = THREE.MathUtils.lerp(this.spherical.radius, this.desiredSpherical.radius, dt * 5);
@@ -1869,7 +1828,7 @@
             }
         };
 
-        // ==================== Alpine.js 主應用程式（完整整合 CC.html 菜單與防呆邏輯） ====================
+        // ==================== Alpine.js 主應用程式 ====================
         function sleepCafe3DApp() {
             return {
                 orderMode: 'dine-in',
@@ -1888,7 +1847,6 @@
                 tablePins: [],
                 staffStatusPins: [],
 
-                // 晴天娃娃服裝樣式
                 outfitStyles: [
                     { id: 'cream', name: '奶油白斗篷', color: '#FDFBF7', ribbon: '#C86D51' },
                     { id: 'terra', name: '赤陶橘斗篷', color: '#C86D51', ribbon: '#FDFBF7' },
@@ -1923,7 +1881,6 @@
                 ],
                 checkoutForm: { paymentMethod: 'LINE Pay', invoiceType: '紙本發票', carrierCode: '', taxId: '' },
 
-                // CC.html 統一分類結構
                 takeoutCategories: [
                     { id: 'coffee', name: '手沖咖啡', icon: 'coffee' },
                     { id: 'tea', name: '茶飲', icon: 'cup-soda' },
@@ -1937,7 +1894,6 @@
                     { id: 'dinein-brunch', name: '內用限定早午餐', icon: 'utensils' }
                 ],
 
-                // 完整套用 CC.html 菜單品項與圖片焦點
                 products: [
                     { id: 1, category: 'coffee', modes: ['takeout', 'dine-in'], name: '手沖耶加雪菲 (日曬)', description: '展現豐富花香與水蜜桃甜香，水果酸甜調性平衡，現點現磨手沖萃取。', price: 160, isDrink: true, isWholeCake: false, isDineInOnly: false, image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80', imagePosition: 'center center' },
                     { id: 2, category: 'coffee', modes: ['takeout', 'dine-in'], name: '莊園濃縮拿鐵', description: '選用中深烘焙精品豆，加入香醇鮮乳，口感綿密滑順、榛果焦香韻味悠長。', price: 150, isDrink: true, isWholeCake: false, isDineInOnly: false, image: 'https://images.pexels.com/photos/302899/pexels-photo-302899.jpeg?auto=compress&cs=tinysrgb&w=600', imagePosition: 'center 55%' },
@@ -1975,8 +1931,13 @@
                 get totalSeatedHeadcount() { return this.seatedGuests.reduce((s, g) => s + g.partySize, 0); },
                 get emptyTableCount() { return Archipelago3DEngine.tablesConfig.length - this.seatedGuests.length; },
                 get matchingTablesForParty() {
+                    const size = parseInt(this.charForm.partySize, 10);
+                    if (isNaN(size) || size < 1 || size > 6) return [];
                     const occupiedIds = new Set(this.seatedGuests.map(g => g.tableId));
-                    return Archipelago3DEngine.tablesConfig.filter(t => !occupiedIds.has(t.id) && t.capacity === this.charForm.partySize);
+                    const available = Archipelago3DEngine.tablesConfig.filter(t => !occupiedIds.has(t.id) && t.capacity >= size);
+                    if (available.length === 0) return [];
+                    const minCap = Math.min(...available.map(t => t.capacity));
+                    return available.filter(t => t.capacity === minCap);
                 },
                 get activeGuest() { return this.seatedGuests.find(g => g.id === this.activeGuestId) || null; },
                 get currentCategories() { return this.orderMode === 'dine-in' ? this.dineInCategories : this.takeoutCategories; },
@@ -2041,6 +2002,7 @@
                 },
 
                 boardAndSeatGuest() {
+                    const size = parseInt(this.charForm.partySize, 10);
                     const avail = this.matchingTablesForParty;
                     if (!this.charForm.name || avail.length === 0) return;
                     const chosenTable = avail[Math.floor(Math.random() * avail.length)];
@@ -2049,7 +2011,8 @@
                     const guest = {
                         id: 'guest-' + Date.now(),
                         name: this.charForm.name,
-                        partySize: this.charForm.partySize,
+                        partySize: size,
+                        gender: this.charForm.gender,
                         tableId: chosenTable.id,
                         tableLabel: chosenTable.label,
                         outfitColor: outfit.color,
@@ -2309,13 +2272,11 @@
                     const idx = this.seatedGuests.findIndex(g => g.id === guestId);
                     if (idx === -1) return;
                     const guest = this.seatedGuests[idx];
-                    // 清除該桌暫存購物車並釋出座位
                     delete this.tableCarts[guest.tableId];
                     this.seatedGuests.splice(idx, 1);
                     if (this.activeGuestId === guestId) {
                         this.activeGuestId = this.seatedGuests.length > 0 ? this.seatedGuests[0].id : null;
                     }
-                    // 讓該桌晴天娃娃人物沿跨海棧橋走回碼頭搭船離開
                     Archipelago3DEngine.departGuestGroupCharacters(guestId);
                     this.showToast(`已讓出【${guest.tableLabel}】空位，${guest.name} 正前往碼頭搭船離開`);
                 },
